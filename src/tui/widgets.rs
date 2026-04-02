@@ -6,7 +6,7 @@ use ratatui::{
     widgets::{Block, Borders, Gauge},
 };
 
-use crate::models::MoveClassification;
+use crate::models::{Color as ChessColor, MoveClassification};
 
 pub fn classification_color(cls: MoveClassification) -> Color {
     match cls {
@@ -70,6 +70,17 @@ pub fn draw_eval_bar(frame: &mut Frame, area: Rect, cp: Option<i32>, mate: Optio
     frame.render_widget(gauge, area);
 }
 
+pub fn normalize_display_eval(
+    cp: Option<i32>,
+    mate: Option<i32>,
+    mover: ChessColor,
+) -> (Option<i32>, Option<i32>) {
+    let flip = mover == ChessColor::White;
+    let norm_cp = cp.map(|c| if flip { -c } else { c });
+    let norm_mate = mate.map(|m| if flip { -m } else { m });
+    (norm_cp, norm_mate)
+}
+
 fn eval_to_ratio(cp: Option<i32>, mate: Option<i32>) -> f64 {
     if let Some(m) = mate {
         if m > 0 { 0.95 } else { 0.05 }
@@ -115,6 +126,41 @@ mod tests {
     fn format_time_spent_display() {
         assert_eq!(format_time_spent(Some(4.3)), "4.3s");
         assert_eq!(format_time_spent(None), "-");
+    }
+
+    #[test]
+    fn normalize_display_eval_after_white_move() {
+        let (cp, mate) = normalize_display_eval(Some(50), None, ChessColor::White);
+        assert_eq!(cp, Some(-50));
+        assert_eq!(mate, None);
+    }
+
+    #[test]
+    fn normalize_display_eval_after_black_move() {
+        let (cp, mate) = normalize_display_eval(Some(50), None, ChessColor::Black);
+        assert_eq!(cp, Some(50));
+        assert_eq!(mate, None);
+    }
+
+    #[test]
+    fn normalize_display_eval_negative_after_white_move() {
+        let (cp, mate) = normalize_display_eval(Some(-50), None, ChessColor::White);
+        assert_eq!(cp, Some(50));
+        assert_eq!(mate, None);
+    }
+
+    #[test]
+    fn normalize_display_eval_mate_after_white() {
+        let (cp, mate) = normalize_display_eval(None, Some(3), ChessColor::White);
+        assert_eq!(cp, None);
+        assert_eq!(mate, Some(-3));
+    }
+
+    #[test]
+    fn normalize_display_eval_mate_after_black() {
+        let (cp, mate) = normalize_display_eval(None, Some(3), ChessColor::Black);
+        assert_eq!(cp, None);
+        assert_eq!(mate, Some(3));
     }
 
     #[test]

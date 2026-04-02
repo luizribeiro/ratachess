@@ -16,14 +16,12 @@ pub fn draw(frame: &mut Frame, state: &GameReviewState) {
         Constraint::Length(3),
         Constraint::Min(10),
         Constraint::Length(1),
-        Constraint::Length(1),
     ])
     .split(frame.area());
 
     draw_header(frame, chunks[0], state);
     draw_main_area(frame, chunks[1], state);
-    draw_eval_bar_row(frame, chunks[2], state);
-    draw_footer(frame, chunks[3]);
+    draw_footer(frame, chunks[2]);
 }
 
 fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
@@ -146,10 +144,17 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
+    let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(inner);
+
+    let (norm_cp, norm_mate) = current_normalized_eval(state);
+    widgets::draw_eval_bar(frame, rows[0], norm_cp, norm_mate);
+
+    let content_area = rows[1];
+
     if state.current_half_move == 0 {
         let msg = Paragraph::new("  Starting position\n\n  Use ←/→ to step through moves")
             .style(Style::default().fg(Color::DarkGray));
-        frame.render_widget(msg, inner);
+        frame.render_widget(msg, content_area);
         return;
     }
 
@@ -184,7 +189,7 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 
         lines.push(Line::from(vec![
             Span::styled("  Eval:  ", Style::default().fg(Color::DarkGray)),
-            Span::raw(widgets::format_eval(am.eval_after_cp, am.eval_after_mate)),
+            Span::raw(widgets::format_eval(norm_cp, norm_mate)),
         ]));
 
         lines.push(Line::from(vec![
@@ -229,23 +234,20 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     }
 
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
-    frame.render_widget(paragraph, inner);
+    frame.render_widget(paragraph, content_area);
 }
 
-fn draw_eval_bar_row(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let (cp, mate) = if state.current_half_move == 0 {
-        (Some(0), None)
-    } else {
-        let pm = &state.parsed_moves[state.current_half_move - 1];
-        state
-            .analyzed_moves
-            .iter()
-            .find(|am| am.move_number == pm.move_number && am.color == pm.color)
-            .map(|am| (am.eval_after_cp, am.eval_after_mate))
-            .unwrap_or((Some(0), None))
-    };
-
-    widgets::draw_eval_bar(frame, area, cp, mate);
+fn current_normalized_eval(state: &GameReviewState) -> (Option<i32>, Option<i32>) {
+    if state.current_half_move == 0 {
+        return (Some(0), None);
+    }
+    let pm = &state.parsed_moves[state.current_half_move - 1];
+    state
+        .analyzed_moves
+        .iter()
+        .find(|am| am.move_number == pm.move_number && am.color == pm.color)
+        .map(|am| widgets::normalize_display_eval(am.eval_after_cp, am.eval_after_mate, am.color))
+        .unwrap_or((None, None))
 }
 
 fn draw_footer(frame: &mut Frame, area: Rect) {
