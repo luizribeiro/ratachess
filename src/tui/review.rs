@@ -1,0 +1,306 @@
+use ratatui::{
+    Frame,
+    layout::{Constraint, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span, Text},
+    widgets::{Block, Borders, Paragraph, Wrap},
+};
+
+use crate::models::Color as ChessColor;
+use super::board;
+use super::state::GameReviewState;
+use super::widgets;
+
+pub fn draw(frame: &mut Frame, state: &GameReviewState) {
+    let chunks = Layout::vertical([
+        Constraint::Length(3),
+        Constraint::Min(10),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .split(frame.area());
+
+    draw_header(frame, chunks[0], state);
+    draw_main_area(frame, chunks[1], state);
+    draw_eval_bar_row(frame, chunks[2], state);
+    draw_footer(frame, chunks[3]);
+}
+
+fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let game = &state.game;
+    let opening = game
+        .opening_name
+        .as_deref()
+        .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
+
+    let title = format!(
+        " You ({}) vs Opponent ({}) │ {} {} │ {} ",
+        game.user_rating,
+        game.opponent_rating,
+        game.time_class,
+        game.time_control,
+        opening,
+    );
+
+    let block = Block::default()
+        .borders(Borders::BOTTOM)
+        .title(title)
+        .title_alignment(ratatui::layout::Alignment::Left);
+    frame.render_widget(block, area);
+}
+
+fn draw_main_area(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let columns = Layout::horizontal([
+        Constraint::Length(27),
+        Constraint::Percentage(40),
+        Constraint::Min(20),
+    ])
+    .split(area);
+
+    draw_board_panel(frame, columns[0], state);
+    draw_move_list_panel(frame, columns[1], state);
+    draw_analysis_panel(frame, columns[2], state);
+}
+
+fn draw_board_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let fen = current_fen(state);
+    let board_lines = board::render_board(&fen, state.board_flipped);
+
+    let block = Block::default().borders(Borders::RIGHT);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    let text = Text::from(board_lines);
+    let paragraph = Paragraph::new(text);
+    frame.render_widget(paragraph, inner);
+}
+
+fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let block = Block::default()
+        .borders(Borders::RIGHT)
+        .title(" Moves ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if state.parsed_moves.is_empty() {
+        let msg = Paragraph::new("  No moves")
+            .style(Style::default().fg(Color::DarkGray));
+        frame.render_widget(msg, inner);
+        return;
+    }
+
+    let mut lines: Vec<Line> = Vec::new();
+    let mut i = 0;
+    while i < state.parsed_moves.len() {
+        let pm = &state.parsed_moves[i];
+        let move_num = pm.move_number;
+        let mut spans: Vec<Span> = Vec::new();
+
+        spans.push(Span::styled(
+            format!("{move_num:>3}. "),
+            Style::default().fg(Color::DarkGray),
+        ));
+
+        if pm.color == ChessColor::White {
+            let half_move_idx = i + 1;
+            let annotation = find_annotation(state, pm.move_number, pm.color);
+            let is_current = state.current_half_move == half_move_idx;
+            let style = move_style(is_current, annotation);
+            spans.push(Span::styled(
+                format!("{}{:<8}", pm.san, annotation),
+                style,
+            ));
+            i += 1;
+
+            if i < state.parsed_moves.len() && state.parsed_moves[i].move_number == move_num {
+                let pm2 = &state.parsed_moves[i];
+                let half_move_idx2 = i + 1;
+                let annotation2 = find_annotation(state, pm2.move_number, pm2.color);
+                let is_current2 = state.current_half_move == half_move_idx2;
+                let style2 = move_style(is_current2, annotation2);
+                spans.push(Span::styled(
+                    format!("{}{}", pm2.san, annotation2),
+                    style2,
+                ));
+                i += 1;
+            }
+        } else {
+            spans.push(Span::styled("...     ", Style::default().fg(Color::DarkGray)));
+            let half_move_idx = i + 1;
+            let annotation = find_annotation(state, pm.move_number, pm.color);
+            let is_current = state.current_half_move == half_move_idx;
+            let style = move_style(is_current, annotation);
+            spans.push(Span::styled(
+                format!("{}{}", pm.san, annotation),
+                style,
+            ));
+            i += 1;
+        }
+
+        lines.push(Line::from(spans));
+    }
+
+    let total_lines = lines.len();
+    let visible_height = inner.height as usize;
+    let current_line = current_move_line(state);
+    let scroll = if current_line >= visible_height {
+        (current_line - visible_height / 2).min(total_lines.saturating_sub(visible_height))
+    } else {
+        0
+    };
+
+    let paragraph = Paragraph::new(lines).scroll((scroll as u16, 0));
+    frame.render_widget(paragraph, inner);
+}
+
+fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let block = Block::default().title(" Analysis ");
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if state.current_half_move == 0 {
+        let msg = Paragraph::new("  Starting position\n\n  Use ←/→ to step through moves")
+            .style(Style::default().fg(Color::DarkGray));
+        frame.render_widget(msg, inner);
+        return;
+    }
+
+    let Some(pm) = state.parsed_moves.get(state.current_half_move - 1) else {
+        return;
+    };
+
+    let analyzed = state.analyzed_moves.iter().find(|am| {
+        am.move_number == pm.move_number && am.color == pm.color
+    });
+
+    let mut lines: Vec<Line> = Vec::new();
+
+    lines.push(Line::from(vec![
+        Span::styled("  Move: ", Style::default().fg(Color::DarkGray)),
+        Span::raw(format!("{}. {}{}", pm.move_number,
+            if pm.color == ChessColor::Black { "..." } else { "" },
+            pm.san)),
+    ]));
+    lines.push(Line::raw(""));
+
+    if let Some(am) = analyzed {
+        let cls_color = widgets::classification_color(am.classification);
+
+        lines.push(Line::from(vec![
+            Span::styled("  Eval:  ", Style::default().fg(Color::DarkGray)),
+            Span::raw(widgets::format_eval(am.eval_after_cp, am.eval_after_mate)),
+        ]));
+
+        lines.push(Line::from(vec![
+            Span::styled("  Class: ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                am.classification.as_str().to_string(),
+                Style::default().fg(cls_color).add_modifier(Modifier::BOLD),
+            ),
+        ]));
+
+        if am.eval_loss_cp > 0 {
+            lines.push(Line::from(vec![
+                Span::styled("  Loss:  ", Style::default().fg(Color::DarkGray)),
+                Span::raw(format!("{} cp", am.eval_loss_cp)),
+            ]));
+        }
+
+        lines.push(Line::from(vec![
+            Span::styled("  Best:  ", Style::default().fg(Color::DarkGray)),
+            Span::raw(am.best_move_uci.clone()),
+        ]));
+
+        lines.push(Line::from(vec![
+            Span::styled("  Phase: ", Style::default().fg(Color::DarkGray)),
+            Span::raw(am.phase.as_str().to_string()),
+        ]));
+
+        lines.push(Line::from(vec![
+            Span::styled("  Clock: ", Style::default().fg(Color::DarkGray)),
+            Span::raw(widgets::format_clock(am.clock_seconds)),
+        ]));
+
+        lines.push(Line::from(vec![
+            Span::styled("  Spent: ", Style::default().fg(Color::DarkGray)),
+            Span::raw(widgets::format_time_spent(am.time_spent)),
+        ]));
+    } else {
+        lines.push(Line::from(Span::styled(
+            "  No analysis data",
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    frame.render_widget(paragraph, inner);
+}
+
+fn draw_eval_bar_row(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let (cp, mate) = if state.current_half_move == 0 {
+        (Some(0), None)
+    } else {
+        let pm = &state.parsed_moves[state.current_half_move - 1];
+        state.analyzed_moves.iter()
+            .find(|am| am.move_number == pm.move_number && am.color == pm.color)
+            .map(|am| (am.eval_after_cp, am.eval_after_mate))
+            .unwrap_or((Some(0), None))
+    };
+
+    widgets::draw_eval_bar(frame, area, cp, mate);
+}
+
+fn draw_footer(frame: &mut Frame, area: Rect) {
+    let line = Line::from(vec![
+        Span::raw(" "),
+        Span::styled("←/→", Style::default().fg(Color::Cyan)),
+        Span::raw(" step "),
+        Span::styled("Home/End", Style::default().fg(Color::Cyan)),
+        Span::raw(" start/end "),
+        Span::styled("f", Style::default().fg(Color::Cyan)),
+        Span::raw(" flip "),
+        Span::styled("Esc", Style::default().fg(Color::Cyan)),
+        Span::raw(" back "),
+        Span::styled("q", Style::default().fg(Color::Cyan)),
+        Span::raw(" quit"),
+    ]);
+    frame.render_widget(Paragraph::new(line), area);
+}
+
+fn current_fen(state: &GameReviewState) -> String {
+    if state.current_half_move == 0 {
+        if let Some(first) = state.parsed_moves.first() {
+            return first.fen_before.clone();
+        }
+        return "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string();
+    }
+    state.parsed_moves[state.current_half_move - 1].fen_after.clone()
+}
+
+fn find_annotation(state: &GameReviewState, move_number: i32, color: ChessColor) -> &'static str {
+    state.analyzed_moves.iter()
+        .find(|am| am.move_number == move_number && am.color == color)
+        .map(|am| widgets::classification_annotation(am.classification))
+        .unwrap_or("")
+}
+
+fn move_style(is_current: bool, annotation: &str) -> Style {
+    let base = if is_current {
+        Style::default().add_modifier(Modifier::REVERSED)
+    } else {
+        Style::default()
+    };
+    if !annotation.is_empty() {
+        base.fg(Color::Red)
+    } else {
+        base
+    }
+}
+
+fn current_move_line(state: &GameReviewState) -> usize {
+    if state.current_half_move == 0 {
+        return 0;
+    }
+    let pm = &state.parsed_moves[state.current_half_move - 1];
+    (pm.move_number - 1) as usize
+}

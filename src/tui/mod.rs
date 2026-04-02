@@ -1,5 +1,6 @@
 mod board;
 mod games;
+mod review;
 mod state;
 mod widgets;
 
@@ -58,9 +59,9 @@ fn draw(frame: &mut Frame, app: &mut App) {
     match app.screen {
         Screen::GamesList => games::draw(frame, app),
         Screen::GameReview => {
-            use ratatui::widgets::Paragraph;
-            let text = "Game Review - Press Esc to go back";
-            frame.render_widget(Paragraph::new(text), frame.area());
+            if let Some(ref state) = app.review_state {
+                review::draw(frame, state);
+            }
         }
     }
 }
