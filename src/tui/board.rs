@@ -26,8 +26,8 @@ pub fn piece_to_symbol(piece: char) -> &'static str {
         .unwrap_or(" ")
 }
 
-pub const LIGHT_SQUARE: Color = Color::Rgb(181, 136, 99);
-pub const DARK_SQUARE: Color = Color::Rgb(240, 217, 181);
+pub const LIGHT_SQUARE: Color = Color::Rgb(209, 190, 155);
+pub const DARK_SQUARE: Color = Color::Rgb(181, 136, 99);
 const HIGHLIGHT_LIGHT: Color = Color::Rgb(205, 210, 106);
 const HIGHLIGHT_DARK: Color = Color::Rgb(170, 162, 58);
 
@@ -35,8 +35,8 @@ fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
     match (highlighted, (rank + file).is_multiple_of(2)) {
         (true, true) => HIGHLIGHT_LIGHT,
         (true, false) => HIGHLIGHT_DARK,
-        (false, true) => DARK_SQUARE,
-        (false, false) => LIGHT_SQUARE,
+        (false, true) => LIGHT_SQUARE,
+        (false, false) => DARK_SQUARE,
     }
 }
 
