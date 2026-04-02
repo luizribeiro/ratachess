@@ -146,7 +146,7 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
                             user_blunders: 0,
                         }
                     } else {
-                        match analysis::analyze_game(&mut engine, &parsed_moves, &game.uuid, game.user_color, depth) {
+                        match analysis::analyze_game(&mut engine, &parsed_moves, &game.uuid, depth) {
                             Ok(analyzed_moves) => {
                                 let user_blunders = analyzed_moves.iter()
                                     .filter(|m| m.color == game.user_color && m.classification == models::MoveClassification::Blunder)

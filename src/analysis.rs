@@ -8,14 +8,13 @@ pub fn analyze_game(
     engine: &mut Engine,
     moves: &[ParsedMove],
     game_uuid: &str,
-    user_color: Color,
     depth: u8,
 ) -> Result<Vec<AnalyzedMove>, String> {
     if moves.is_empty() {
         return Ok(Vec::new());
     }
 
-    let positions_needed = collect_positions_to_evaluate(moves, user_color);
+    let positions_needed = collect_positions_to_evaluate(moves);
     let mut eval_cache: std::collections::HashMap<String, Eval> = std::collections::HashMap::new();
 
     for fen in &positions_needed {
@@ -28,27 +27,12 @@ pub fn analyze_game(
     let mut prev_clock: Option<f64> = None;
 
     for pm in moves {
-        let is_user_move = pm.color == user_color;
+        let eb = eval_cache.get(&pm.fen_before).unwrap();
+        let ea = eval_cache.get(&pm.fen_after).unwrap();
 
-        let (classification, eval_loss, eval_before_cp, eval_before_mate, eval_after_cp, eval_after_mate, best_move_uci) =
-            if is_user_move {
-                let eb = eval_cache.get(&pm.fen_before).unwrap();
-                let ea = eval_cache.get(&pm.fen_after).unwrap();
-
-                let norm_before = normalize_eval(&eb.cp, &eb.mate, pm.color);
-                let norm_after = normalize_eval(&ea.cp, &ea.mate, pm.color);
-                let loss = (norm_before - norm_after).max(0);
-
-                (
-                    MoveClassification::from_eval_loss(loss),
-                    loss,
-                    eb.cp, eb.mate,
-                    ea.cp, ea.mate,
-                    eb.best_move.clone(),
-                )
-            } else {
-                (MoveClassification::Best, 0, None, None, None, None, String::new())
-            };
+        let norm_before = normalize_eval(&eb.cp, &eb.mate, pm.color);
+        let norm_after = normalize_eval(&ea.cp, &ea.mate, pm.color);
+        let loss = (norm_before - norm_after).max(0);
 
         let time_spent = match (prev_clock, pm.clock_seconds) {
             (Some(prev), Some(curr)) if prev > curr => Some(prev - curr),
@@ -61,33 +45,29 @@ pub fn analyze_game(
             color: pm.color,
             san: pm.san.clone(),
             uci: pm.uci.clone(),
-            eval_before_cp,
-            eval_before_mate,
-            eval_after_cp,
-            eval_after_mate,
-            best_move_uci,
-            classification,
-            eval_loss_cp: eval_loss,
+            eval_before_cp: eb.cp,
+            eval_before_mate: eb.mate,
+            eval_after_cp: ea.cp,
+            eval_after_mate: ea.mate,
+            best_move_uci: eb.best_move.clone(),
+            classification: MoveClassification::from_eval_loss(loss),
+            eval_loss_cp: loss,
             phase: detect_phase(&pm.fen_before),
             clock_seconds: pm.clock_seconds,
             time_spent,
         });
 
-        if is_user_move {
-            prev_clock = pm.clock_seconds;
-        }
+        prev_clock = pm.clock_seconds;
     }
 
     Ok(analyzed)
 }
 
-fn collect_positions_to_evaluate(moves: &[ParsedMove], user_color: Color) -> Vec<String> {
+fn collect_positions_to_evaluate(moves: &[ParsedMove]) -> Vec<String> {
     let mut fens = Vec::new();
     for pm in moves {
-        if pm.color == user_color {
-            fens.push(pm.fen_before.clone());
-            fens.push(pm.fen_after.clone());
-        }
+        fens.push(pm.fen_before.clone());
+        fens.push(pm.fen_after.clone());
     }
     fens
 }
@@ -142,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn collect_only_user_positions() {
+    fn collect_all_positions() {
         let moves = vec![
             ParsedMove {
                 san: "e4".into(), uci: "e2e4".into(),
@@ -161,10 +141,11 @@ mod tests {
             },
         ];
 
-        let fens = collect_positions_to_evaluate(&moves, Color::White);
-        assert_eq!(fens, vec!["start", "after_e4", "after_e5", "after_nf3"]);
-
-        let fens_black = collect_positions_to_evaluate(&moves, Color::Black);
-        assert_eq!(fens_black, vec!["after_e4", "after_e5"]);
+        let fens = collect_positions_to_evaluate(&moves);
+        assert_eq!(fens, vec![
+            "start", "after_e4",
+            "after_e4", "after_e5",
+            "after_e5", "after_nf3",
+        ]);
     }
 }
