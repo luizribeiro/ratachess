@@ -44,16 +44,14 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 }
 
 fn draw_main_area(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let columns = Layout::horizontal([
-        Constraint::Length(28),
-        Constraint::Percentage(40),
-        Constraint::Min(20),
-    ])
-    .split(area);
+    let columns = Layout::horizontal([Constraint::Length(28), Constraint::Min(20)]).split(area);
 
-    draw_board_panel(frame, columns[0], state);
+    let left_rows =
+        Layout::vertical([Constraint::Length(10), Constraint::Min(1)]).split(columns[0]);
+
+    draw_board_panel(frame, left_rows[0], state);
+    draw_analysis_panel(frame, left_rows[1], state);
     draw_move_list_panel(frame, columns[1], state);
-    draw_analysis_panel(frame, columns[2], state);
 }
 
 fn draw_board_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
@@ -143,7 +141,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 }
 
 fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let block = Block::default().title(" Analysis ");
+    let block = Block::default().borders(Borders::RIGHT);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
