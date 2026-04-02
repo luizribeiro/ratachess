@@ -18,12 +18,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    Fetch {
-        #[arg(long)]
-        username: Option<String>,
-        #[arg(long)]
-        lichess_username: Option<String>,
-    },
+    Init,
+    Sync,
     Analyze {
         #[arg(long, default_value_t = 12)]
         depth: u8,
