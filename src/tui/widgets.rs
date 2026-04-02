@@ -59,6 +59,14 @@ pub fn parse_initial_clock(time_control: &str) -> Option<f64> {
         .ok()
 }
 
+pub fn parse_increment(time_control: &str) -> f64 {
+    time_control
+        .split('+')
+        .nth(1)
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
 pub fn draw_eval_bar(frame: &mut Frame, area: Rect, cp: Option<i32>, mate: Option<i32>) {
     let ratio = eval_to_ratio(cp, mate);
     let label = format_eval(cp, mate);
@@ -182,6 +190,21 @@ mod tests {
     #[test]
     fn parse_initial_clock_invalid() {
         assert_eq!(parse_initial_clock("abc"), None);
+    }
+
+    #[test]
+    fn parse_increment_present() {
+        assert_eq!(parse_increment("180+2"), 2.0);
+    }
+
+    #[test]
+    fn parse_increment_absent() {
+        assert_eq!(parse_increment("300"), 0.0);
+    }
+
+    #[test]
+    fn parse_increment_ten() {
+        assert_eq!(parse_increment("900+10"), 10.0);
     }
 
     #[test]

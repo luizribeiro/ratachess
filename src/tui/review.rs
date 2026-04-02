@@ -325,14 +325,21 @@ fn compute_time_spent(state: &GameReviewState) -> Option<f64> {
         return None;
     }
     let idx = state.current_half_move - 1;
-    let init = widgets::parse_initial_clock(&state.game.time_control);
-    time_spent_at(&state.parsed_moves, idx, init)
+    let tc = &state.game.time_control;
+    let init = widgets::parse_initial_clock(tc);
+    let inc = widgets::parse_increment(tc);
+    time_spent_at(&state.parsed_moves, idx, init, inc)
 }
 
-fn time_spent_at(moves: &[ParsedMove], idx: usize, initial: Option<f64>) -> Option<f64> {
+fn time_spent_at(
+    moves: &[ParsedMove],
+    idx: usize,
+    initial: Option<f64>,
+    increment: f64,
+) -> Option<f64> {
     let curr = moves[idx].clock_seconds?;
     let prev = prev_same_color_clock(moves, idx, initial)?;
-    let spent = prev - curr;
+    let spent = prev + increment - curr;
     if spent > 0.0 { Some(spent) } else { None }
 }
 
@@ -389,18 +396,18 @@ mod tests {
     }
 
     #[test]
-    fn time_spent_first_white_move_with_initial() {
+    fn time_spent_first_white_move_no_increment() {
         let moves = vec![make_move(ChessColor::White, Some(295.0))];
-        assert_eq!(time_spent_at(&moves, 0, Some(300.0)), Some(5.0));
+        assert_eq!(time_spent_at(&moves, 0, Some(300.0), 0.0), Some(5.0));
     }
 
     #[test]
-    fn time_spent_first_black_move_with_initial() {
+    fn time_spent_first_black_move_no_increment() {
         let moves = vec![
             make_move(ChessColor::White, Some(298.0)),
             make_move(ChessColor::Black, Some(296.0)),
         ];
-        assert_eq!(time_spent_at(&moves, 1, Some(300.0)), Some(4.0));
+        assert_eq!(time_spent_at(&moves, 1, Some(300.0), 0.0), Some(4.0));
     }
 
     #[test]
@@ -410,29 +417,37 @@ mod tests {
             make_move(ChessColor::Black, Some(295.0)),
             make_move(ChessColor::White, Some(285.0)),
         ];
-        assert_eq!(time_spent_at(&moves, 2, Some(300.0)), Some(5.0));
+        assert_eq!(time_spent_at(&moves, 2, Some(300.0), 0.0), Some(5.0));
     }
 
     #[test]
     fn time_spent_none_when_no_initial_and_first_move() {
         let moves = vec![make_move(ChessColor::White, Some(295.0))];
-        assert_eq!(time_spent_at(&moves, 0, None), None);
+        assert_eq!(time_spent_at(&moves, 0, None, 0.0), None);
     }
 
     #[test]
     fn time_spent_none_when_clock_missing() {
         let moves = vec![make_move(ChessColor::White, None)];
-        assert_eq!(time_spent_at(&moves, 0, Some(300.0)), None);
+        assert_eq!(time_spent_at(&moves, 0, Some(300.0), 0.0), None);
     }
 
     #[test]
-    fn time_spent_none_when_increment_raises_clock() {
+    fn time_spent_with_increment() {
         let moves = vec![
             make_move(ChessColor::White, Some(300.0)),
             make_move(ChessColor::Black, Some(299.0)),
             make_move(ChessColor::White, Some(302.0)),
         ];
-        assert_eq!(time_spent_at(&moves, 2, Some(300.0)), None);
+        // prev=300, inc=5, curr=302 → spent = 300+5-302 = 3.0
+        assert_eq!(time_spent_at(&moves, 2, Some(300.0), 5.0), Some(3.0));
+    }
+
+    #[test]
+    fn time_spent_with_increment_first_move() {
+        let moves = vec![make_move(ChessColor::White, Some(181.0))];
+        // init=180, inc=2, curr=181 → spent = 180+2-181 = 1.0
+        assert_eq!(time_spent_at(&moves, 0, Some(180.0), 2.0), Some(1.0));
     }
 
     #[test]
