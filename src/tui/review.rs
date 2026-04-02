@@ -216,7 +216,7 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     frame.render_widget(Paragraph::new(icons_line), rows[0]);
 
     let name_left = format!("  You ({})", game.user_rating);
-    let name_right = format!("Opp ({})  ", game.opponent_rating);
+    let name_right = format!("({}) Opp  ", game.opponent_rating);
     let name_gap = (rows[1].width as usize).saturating_sub(name_left.len() + name_right.len());
     let names_line = Line::from(vec![
         Span::styled(name_left, Style::default().fg(Color::DarkGray)),
