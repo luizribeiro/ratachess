@@ -1,3 +1,4 @@
+mod games;
 mod state;
 
 use std::io;
@@ -52,15 +53,14 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
 }
 
 fn draw(frame: &mut Frame, app: &mut App) {
-    use ratatui::widgets::Paragraph;
-    let text = match app.screen {
-        Screen::GamesList => format!(
-            "Chess Trainer TUI - {} games loaded - Press q to quit",
-            app.games_state.games.len()
-        ),
-        Screen::GameReview => "Game Review - Press Esc to go back".to_string(),
-    };
-    frame.render_widget(Paragraph::new(text), frame.area());
+    match app.screen {
+        Screen::GamesList => games::draw(frame, app),
+        Screen::GameReview => {
+            use ratatui::widgets::Paragraph;
+            let text = "Game Review - Press Esc to go back";
+            frame.render_widget(Paragraph::new(text), frame.area());
+        }
+    }
 }
 
 fn handle_games_list_input(app: &mut App, key: KeyCode) {
