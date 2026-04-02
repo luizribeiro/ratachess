@@ -87,6 +87,15 @@ pub enum GamePhase {
 }
 
 impl GamePhase {
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s {
+            "opening" => Some(Self::Opening),
+            "middlegame" => Some(Self::Middlegame),
+            "endgame" => Some(Self::Endgame),
+            _ => None,
+        }
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Opening => "opening",
@@ -113,6 +122,18 @@ pub enum MoveClassification {
 }
 
 impl MoveClassification {
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s {
+            "best" => Some(Self::Best),
+            "excellent" => Some(Self::Excellent),
+            "good" => Some(Self::Good),
+            "inaccuracy" => Some(Self::Inaccuracy),
+            "mistake" => Some(Self::Mistake),
+            "blunder" => Some(Self::Blunder),
+            _ => None,
+        }
+    }
+
     pub fn from_eval_loss(loss_cp: i32) -> Self {
         match loss_cp {
             0..=10 => Self::Best,
@@ -213,5 +234,28 @@ mod tests {
             assert_eq!(TimeClass::from_str_opt(tc.as_str()), Some(tc));
         }
         assert_eq!(TimeClass::from_str_opt("unknown"), None);
+    }
+
+    #[test]
+    fn game_phase_round_trip() {
+        for phase in [GamePhase::Opening, GamePhase::Middlegame, GamePhase::Endgame] {
+            assert_eq!(GamePhase::from_str_opt(phase.as_str()), Some(phase));
+        }
+        assert_eq!(GamePhase::from_str_opt("unknown"), None);
+    }
+
+    #[test]
+    fn move_classification_round_trip() {
+        for cls in [
+            MoveClassification::Best,
+            MoveClassification::Excellent,
+            MoveClassification::Good,
+            MoveClassification::Inaccuracy,
+            MoveClassification::Mistake,
+            MoveClassification::Blunder,
+        ] {
+            assert_eq!(MoveClassification::from_str_opt(cls.as_str()), Some(cls));
+        }
+        assert_eq!(MoveClassification::from_str_opt("unknown"), None);
     }
 }
