@@ -179,13 +179,13 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let fen = current_fen(state);
     let (w_caps, b_caps) = captured_pieces(&fen);
     let diff = material_diff(&w_caps, &b_caps);
-    let w_side = if diff < 0 {
-        format!("  {} +{}", format_captures(&w_caps), -diff)
+    let w_side = if diff > 0 {
+        format!("  {} +{diff}", format_captures(&w_caps))
     } else {
         format!("  {}", format_captures(&w_caps))
     };
-    let b_side = if diff > 0 {
-        format!("{} +{diff}  ", format_captures(&b_caps))
+    let b_side = if diff < 0 {
+        format!("{} +{}  ", format_captures(&b_caps), -diff)
     } else {
         format!("{}  ", format_captures(&b_caps))
     };
