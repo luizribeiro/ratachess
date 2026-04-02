@@ -51,7 +51,7 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 
 fn draw_main_area(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let columns = Layout::horizontal([
-        Constraint::Length(27),
+        Constraint::Length(28),
         Constraint::Percentage(40),
         Constraint::Min(20),
     ])

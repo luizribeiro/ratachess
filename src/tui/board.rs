@@ -1,5 +1,5 @@
 use ratatui::{
-    style::{Color, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
 };
 
@@ -72,14 +72,14 @@ pub fn render_board(fen: &str, flipped: bool) -> Vec<Line<'static>> {
             let bg = square_bg(rank_idx, file_idx);
             let piece = board[rank_idx][file_idx];
             let fg = if piece.is_uppercase() {
-                Color::White
+                Color::Rgb(255, 255, 220)
             } else {
-                Color::Black
+                Color::Rgb(30, 30, 30)
             };
             let symbol = piece_to_symbol(piece);
             spans.push(Span::styled(
                 format!(" {symbol} "),
-                Style::default().fg(fg).bg(bg),
+                Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD),
             ));
         }
         lines.push(Line::from(spans));
