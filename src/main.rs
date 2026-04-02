@@ -21,8 +21,8 @@ fn main() {
 
     match cli.command {
         Command::Fetch { username } => cmd_fetch(&username),
-        Command::Analyze { depth, limit, time_class, workers } => {
-            cmd_analyze(depth, limit, time_class.as_deref(), workers)
+        Command::Analyze { depth, limit, time_class, workers, force } => {
+            cmd_analyze(depth, limit, time_class.as_deref(), workers, force)
         }
         Command::Report { kind } => cmd_report(kind),
         Command::Status => cmd_status(),
@@ -90,11 +90,16 @@ struct AnalysisResult {
     user_blunders: usize,
 }
 
-fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, workers: usize) {
+fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, workers: usize, force: bool) {
     let conn = db::open(DB_PATH).expect("failed to open database");
 
     let stockfish_path =
         std::env::var("STOCKFISH_PATH").expect("STOCKFISH_PATH env var not set (run inside devenv shell)");
+
+    if force {
+        let reset = db::reset_analysis(&conn, time_class).expect("failed to reset analysis");
+        println!("Reset analysis for {reset} games.");
+    }
 
     let games = db::get_unanalyzed_games(&conn, limit, time_class).expect("failed to query games");
     if games.is_empty() {

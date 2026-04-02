@@ -28,6 +28,8 @@ pub enum Command {
         time_class: Option<String>,
         #[arg(long, default_value_t = default_workers())]
         workers: usize,
+        #[arg(long)]
+        force: bool,
     },
     Report {
         #[command(subcommand)]

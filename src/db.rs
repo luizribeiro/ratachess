@@ -153,6 +153,24 @@ pub fn insert_analyzed_moves(conn: &Connection, moves: &[AnalyzedMove]) -> rusql
     Ok(())
 }
 
+pub fn reset_analysis(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<usize> {
+    if let Some(tc) = time_class {
+        conn.execute(
+            "DELETE FROM analyzed_moves WHERE game_uuid IN (SELECT uuid FROM games WHERE time_class = ?1)",
+            params![tc],
+        )?;
+        let count = conn.execute(
+            "UPDATE games SET analyzed = 0 WHERE time_class = ?1",
+            params![tc],
+        )?;
+        Ok(count)
+    } else {
+        conn.execute("DELETE FROM analyzed_moves", [])?;
+        let count = conn.execute("UPDATE games SET analyzed = 0", [])?;
+        Ok(count)
+    }
+}
+
 pub fn mark_game_analyzed(conn: &Connection, uuid: &str) -> rusqlite::Result<()> {
     conn.execute("UPDATE games SET analyzed = 1 WHERE uuid = ?1", params![uuid])?;
     Ok(())
