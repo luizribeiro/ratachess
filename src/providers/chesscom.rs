@@ -129,6 +129,7 @@ pub fn fetch_games(username: &str, conn: &Connection) -> Result<usize, String> {
         }
     }
 
+    println!("Chess.com: {total_new} new games");
     Ok(total_new)
 }
 
