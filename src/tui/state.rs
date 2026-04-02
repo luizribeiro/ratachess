@@ -1,0 +1,120 @@
+use std::io;
+
+use ratatui::widgets::TableState;
+use rusqlite::Connection;
+
+use crate::db;
+use crate::models::{AnalyzedMove, Game, GameResult, ParsedMove, TimeClass};
+use crate::pgn;
+
+#[derive(PartialEq, Eq)]
+pub enum Screen {
+    GamesList,
+    GameReview,
+}
+
+pub struct App {
+    pub screen: Screen,
+    pub games_state: GamesListState,
+    pub review_state: Option<GameReviewState>,
+    pub conn: Connection,
+    pub should_quit: bool,
+}
+
+pub struct GamesListState {
+    pub games: Vec<Game>,
+    pub table_state: TableState,
+    pub filter_time_class: Option<TimeClass>,
+    pub filter_result: Option<GameResult>,
+    pub filter_analyzed_only: bool,
+    pub total_count: i32,
+    pub analyzed_count: i32,
+}
+
+pub struct GameReviewState {
+    pub game: Game,
+    pub analyzed_moves: Vec<AnalyzedMove>,
+    pub parsed_moves: Vec<ParsedMove>,
+    pub current_half_move: usize,
+    pub board_flipped: bool,
+}
+
+impl App {
+    pub fn new(conn: Connection) -> io::Result<Self> {
+        let stats = db::get_stats(&conn)
+            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        let games = db::get_all_games(&conn, None, None)
+            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+
+        let mut table_state = TableState::default();
+        if !games.is_empty() {
+            table_state.select(Some(0));
+        }
+
+        Ok(Self {
+            screen: Screen::GamesList,
+            games_state: GamesListState {
+                games,
+                table_state,
+                filter_time_class: None,
+                filter_result: None,
+                filter_analyzed_only: false,
+                total_count: stats.total_games,
+                analyzed_count: stats.analyzed_games,
+            },
+            review_state: None,
+            conn,
+            should_quit: false,
+        })
+    }
+
+    pub fn apply_filters(&mut self) {
+        let tc = self.games_state.filter_time_class.as_ref().map(|t| t.as_str());
+        let result = self.games_state.filter_result.as_ref().map(|r| r.as_str());
+
+        let mut games = db::get_all_games(&self.conn, tc, result).unwrap_or_default();
+
+        if self.games_state.filter_analyzed_only {
+            games.retain(|g| {
+                db::get_analyzed_moves_for_game(&self.conn, &g.uuid)
+                    .map(|m| !m.is_empty())
+                    .unwrap_or(false)
+            });
+        }
+
+        self.games_state.games = games;
+        if self.games_state.games.is_empty() {
+            self.games_state.table_state.select(None);
+        } else {
+            self.games_state.table_state.select(Some(0));
+        }
+    }
+
+    pub fn select_game(&mut self) {
+        let Some(idx) = self.games_state.table_state.selected() else {
+            return;
+        };
+        let Some(game) = self.games_state.games.get(idx) else {
+            return;
+        };
+
+        let analyzed_moves = db::get_analyzed_moves_for_game(&self.conn, &game.uuid)
+            .unwrap_or_default();
+        let parsed_moves = pgn::parse_pgn(&game.pgn);
+        let board_flipped = game.user_color == crate::models::Color::Black;
+
+        self.review_state = Some(GameReviewState {
+            game: game.clone(),
+            analyzed_moves,
+            parsed_moves,
+            current_half_move: 0,
+            board_flipped,
+        });
+        self.screen = Screen::GameReview;
+    }
+
+    pub fn back_to_list(&mut self) {
+        self.screen = Screen::GamesList;
+        self.review_state = None;
+    }
+}
