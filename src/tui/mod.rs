@@ -64,11 +64,77 @@ fn draw(frame: &mut Frame, app: &mut App) {
 }
 
 fn handle_games_list_input(app: &mut App, key: KeyCode) {
+    use crate::models::{GameResult, TimeClass};
+
     match key {
         KeyCode::Char('q') | KeyCode::Esc => app.should_quit = true,
         KeyCode::Enter => app.select_game(),
+
+        KeyCode::Down | KeyCode::Char('j') => {
+            let len = app.games_state.games.len();
+            if len > 0 {
+                let i = app.games_state.table_state.selected().unwrap_or(0);
+                app.games_state.table_state.select(Some((i + 1).min(len - 1)));
+            }
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            let i = app.games_state.table_state.selected().unwrap_or(0);
+            app.games_state.table_state.select(Some(i.saturating_sub(1)));
+        }
+
+        KeyCode::Char('0') => {
+            app.games_state.filter_time_class = None;
+            app.apply_filters();
+        }
+        KeyCode::Char('1') => {
+            app.games_state.filter_time_class = Some(TimeClass::Bullet);
+            app.apply_filters();
+        }
+        KeyCode::Char('2') => {
+            app.games_state.filter_time_class = Some(TimeClass::Blitz);
+            app.apply_filters();
+        }
+        KeyCode::Char('3') => {
+            app.games_state.filter_time_class = Some(TimeClass::Rapid);
+            app.apply_filters();
+        }
+        KeyCode::Char('4') => {
+            app.games_state.filter_time_class = Some(TimeClass::Daily);
+            app.apply_filters();
+        }
+
+        KeyCode::Char('w') => {
+            toggle_result_filter(app, GameResult::Win);
+        }
+        KeyCode::Char('l') => {
+            toggle_result_filter(app, GameResult::Loss);
+        }
+        KeyCode::Char('d') => {
+            toggle_result_filter(app, GameResult::Draw);
+        }
+
+        KeyCode::Char('a') => {
+            app.games_state.filter_analyzed_only = !app.games_state.filter_analyzed_only;
+            app.apply_filters();
+        }
+        KeyCode::Char('r') => {
+            app.games_state.filter_time_class = None;
+            app.games_state.filter_result = None;
+            app.games_state.filter_analyzed_only = false;
+            app.apply_filters();
+        }
+
         _ => {}
     }
+}
+
+fn toggle_result_filter(app: &mut App, result: crate::models::GameResult) {
+    if app.games_state.filter_result == Some(result) {
+        app.games_state.filter_result = None;
+    } else {
+        app.games_state.filter_result = Some(result);
+    }
+    app.apply_filters();
 }
 
 fn handle_review_input(app: &mut App, key: KeyCode) {
