@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::models::{Color, Game, GameResult, TimeClass};
+use crate::models::{Color, Game, GameResult, ResultDetail, TimeClass};
 
 #[derive(Debug, Deserialize)]
 pub struct ArchiveList {
@@ -144,7 +144,31 @@ pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
         user_rating: user_info.rating.unwrap_or(0),
         opponent_rating: opp_info.rating.unwrap_or(0),
         user_result,
+        user_result_detail: user_info
+            .result
+            .as_deref()
+            .and_then(result_detail_from_chess_com),
+        opponent_result_detail: opp_info
+            .result
+            .as_deref()
+            .and_then(result_detail_from_chess_com),
     })
+}
+
+fn result_detail_from_chess_com(s: &str) -> Option<ResultDetail> {
+    match s {
+        "checkmated" => Some(ResultDetail::Checkmate),
+        "timeout" => Some(ResultDetail::Timeout),
+        "resigned" => Some(ResultDetail::Resignation),
+        "abandoned" => Some(ResultDetail::Abandonment),
+        "stalemate" => Some(ResultDetail::Stalemate),
+        "agreed" => Some(ResultDetail::Agreement),
+        "repetition" => Some(ResultDetail::Repetition),
+        "insufficient" => Some(ResultDetail::InsufficientMaterial),
+        "50move" => Some(ResultDetail::FiftyMoveRule),
+        "timevsinsufficient" => Some(ResultDetail::TimeoutVsInsufficient),
+        _ => None,
+    }
 }
 
 fn extract_opening_from_pgn(pgn: &str) -> (Option<String>, Option<String>) {
@@ -213,6 +237,8 @@ mod tests {
         assert_eq!(game.opening_name.as_deref(), Some("Kings Pawn Opening"));
         assert_eq!(game.user_rating, 500);
         assert_eq!(game.opponent_rating, 520);
+        assert_eq!(game.user_result_detail, None);
+        assert_eq!(game.opponent_result_detail, Some(ResultDetail::Checkmate));
     }
 
     #[test]
@@ -240,6 +266,8 @@ mod tests {
         assert_eq!(game.user_color, Color::Black);
         assert_eq!(game.user_result, GameResult::Loss);
         assert_eq!(game.uuid, "xyz789");
+        assert_eq!(game.user_result_detail, Some(ResultDetail::Timeout));
+        assert_eq!(game.opponent_result_detail, None);
     }
 
     #[test]

@@ -112,6 +112,59 @@ impl fmt::Display for GamePhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultDetail {
+    Checkmate,
+    Timeout,
+    Resignation,
+    Abandonment,
+    Stalemate,
+    Agreement,
+    Repetition,
+    InsufficientMaterial,
+    FiftyMoveRule,
+    TimeoutVsInsufficient,
+}
+
+impl ResultDetail {
+    pub fn from_str_opt(s: &str) -> Option<Self> {
+        match s {
+            "checkmate" => Some(Self::Checkmate),
+            "timeout" => Some(Self::Timeout),
+            "resignation" => Some(Self::Resignation),
+            "abandonment" => Some(Self::Abandonment),
+            "stalemate" => Some(Self::Stalemate),
+            "agreement" => Some(Self::Agreement),
+            "repetition" => Some(Self::Repetition),
+            "insufficient" => Some(Self::InsufficientMaterial),
+            "50move" => Some(Self::FiftyMoveRule),
+            "timeout_vs_insufficient" => Some(Self::TimeoutVsInsufficient),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Checkmate => "checkmate",
+            Self::Timeout => "timeout",
+            Self::Resignation => "resignation",
+            Self::Abandonment => "abandonment",
+            Self::Stalemate => "stalemate",
+            Self::Agreement => "agreement",
+            Self::Repetition => "repetition",
+            Self::InsufficientMaterial => "insufficient",
+            Self::FiftyMoveRule => "50move",
+            Self::TimeoutVsInsufficient => "timeout_vs_insufficient",
+        }
+    }
+}
+
+impl fmt::Display for ResultDetail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveClassification {
     Best,
     Excellent,
@@ -177,6 +230,40 @@ pub struct Game {
     pub user_rating: i32,
     pub opponent_rating: i32,
     pub user_result: GameResult,
+    pub user_result_detail: Option<ResultDetail>,
+    pub opponent_result_detail: Option<ResultDetail>,
+}
+
+impl Game {
+    pub fn result_label(&self) -> &'static str {
+        match self.user_result {
+            GameResult::Win => match self.opponent_result_detail {
+                Some(ResultDetail::Checkmate) => "Won \u{2014} checkmate",
+                Some(ResultDetail::Timeout) => "Won \u{2014} timeout",
+                Some(ResultDetail::Resignation) => "Won \u{2014} resignation",
+                Some(ResultDetail::Abandonment) => "Won \u{2014} abandonment",
+                _ => "Won",
+            },
+            GameResult::Loss => match self.user_result_detail {
+                Some(ResultDetail::Checkmate) => "Lost \u{2014} checkmate",
+                Some(ResultDetail::Timeout) => "Lost \u{2014} timeout",
+                Some(ResultDetail::Resignation) => "Lost \u{2014} resignation",
+                Some(ResultDetail::Abandonment) => "Lost \u{2014} abandonment",
+                _ => "Lost",
+            },
+            GameResult::Draw => match self.user_result_detail {
+                Some(ResultDetail::Stalemate) => "Draw \u{2014} stalemate",
+                Some(ResultDetail::Agreement) => "Draw \u{2014} agreement",
+                Some(ResultDetail::Repetition) => "Draw \u{2014} repetition",
+                Some(ResultDetail::InsufficientMaterial) => "Draw \u{2014} insufficient material",
+                Some(ResultDetail::FiftyMoveRule) => "Draw \u{2014} 50-move rule",
+                Some(ResultDetail::TimeoutVsInsufficient) => {
+                    "Draw \u{2014} timeout vs insufficient"
+                }
+                _ => "Draw",
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -284,6 +371,104 @@ mod tests {
             assert_eq!(GamePhase::from_str_opt(phase.as_str()), Some(phase));
         }
         assert_eq!(GamePhase::from_str_opt("unknown"), None);
+    }
+
+    fn game_with_result(
+        user_result: GameResult,
+        user_result_detail: Option<ResultDetail>,
+        opponent_result_detail: Option<ResultDetail>,
+    ) -> Game {
+        Game {
+            uuid: String::new(),
+            pgn: String::new(),
+            url: String::new(),
+            end_time: 0,
+            time_class: TimeClass::Blitz,
+            time_control: String::new(),
+            eco_code: None,
+            opening_name: None,
+            user_color: Color::White,
+            user_rating: 0,
+            opponent_rating: 0,
+            user_result,
+            user_result_detail,
+            opponent_result_detail,
+        }
+    }
+
+    #[test]
+    fn result_label_win_variants() {
+        use ResultDetail::*;
+        let cases: [(Option<ResultDetail>, &str); 5] = [
+            (Some(Checkmate), "Won \u{2014} checkmate"),
+            (Some(Timeout), "Won \u{2014} timeout"),
+            (Some(Resignation), "Won \u{2014} resignation"),
+            (Some(Abandonment), "Won \u{2014} abandonment"),
+            (None, "Won"),
+        ];
+        for (opp_detail, expected) in cases {
+            let g = game_with_result(GameResult::Win, None, opp_detail);
+            assert_eq!(g.result_label(), expected, "opp_detail={opp_detail:?}");
+        }
+    }
+
+    #[test]
+    fn result_label_loss_variants() {
+        use ResultDetail::*;
+        let cases: [(Option<ResultDetail>, &str); 5] = [
+            (Some(Checkmate), "Lost \u{2014} checkmate"),
+            (Some(Timeout), "Lost \u{2014} timeout"),
+            (Some(Resignation), "Lost \u{2014} resignation"),
+            (Some(Abandonment), "Lost \u{2014} abandonment"),
+            (None, "Lost"),
+        ];
+        for (user_detail, expected) in cases {
+            let g = game_with_result(GameResult::Loss, user_detail, None);
+            assert_eq!(g.result_label(), expected, "user_detail={user_detail:?}");
+        }
+    }
+
+    #[test]
+    fn result_label_draw_variants() {
+        use ResultDetail::*;
+        let cases: [(Option<ResultDetail>, &str); 7] = [
+            (Some(Stalemate), "Draw \u{2014} stalemate"),
+            (Some(Agreement), "Draw \u{2014} agreement"),
+            (Some(Repetition), "Draw \u{2014} repetition"),
+            (
+                Some(InsufficientMaterial),
+                "Draw \u{2014} insufficient material",
+            ),
+            (Some(FiftyMoveRule), "Draw \u{2014} 50-move rule"),
+            (
+                Some(TimeoutVsInsufficient),
+                "Draw \u{2014} timeout vs insufficient",
+            ),
+            (None, "Draw"),
+        ];
+        for (user_detail, expected) in cases {
+            let g = game_with_result(GameResult::Draw, user_detail, None);
+            assert_eq!(g.result_label(), expected, "user_detail={user_detail:?}");
+        }
+    }
+
+    #[test]
+    fn result_detail_round_trip() {
+        for rd in [
+            ResultDetail::Checkmate,
+            ResultDetail::Timeout,
+            ResultDetail::Resignation,
+            ResultDetail::Abandonment,
+            ResultDetail::Stalemate,
+            ResultDetail::Agreement,
+            ResultDetail::Repetition,
+            ResultDetail::InsufficientMaterial,
+            ResultDetail::FiftyMoveRule,
+            ResultDetail::TimeoutVsInsufficient,
+        ] {
+            assert_eq!(ResultDetail::from_str_opt(rd.as_str()), Some(rd));
+        }
+        assert_eq!(ResultDetail::from_str_opt("unknown"), None);
     }
 
     #[test]

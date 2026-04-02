@@ -1,7 +1,7 @@
 use rusqlite::{Connection, params};
 
 use crate::models::{
-    AnalyzedMove, Color, Game, GamePhase, GameResult, MoveClassification, TimeClass,
+    AnalyzedMove, Color, Game, GamePhase, GameResult, MoveClassification, ResultDetail, TimeClass,
 };
 
 const SCHEMA: &str = "
@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS games (
     user_rating INTEGER NOT NULL,
     opponent_rating INTEGER NOT NULL,
     user_result TEXT NOT NULL,
-    analyzed INTEGER NOT NULL DEFAULT 0
+    analyzed INTEGER NOT NULL DEFAULT 0,
+    result_detail TEXT,
+    opponent_result_detail TEXT
 );
 
 CREATE TABLE IF NOT EXISTS analyzed_moves (
@@ -58,7 +60,20 @@ pub fn open(path: &str) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     conn.execute_batch(SCHEMA)?;
+    add_column_if_missing(&conn, "ALTER TABLE games ADD COLUMN result_detail TEXT")?;
+    add_column_if_missing(
+        &conn,
+        "ALTER TABLE games ADD COLUMN opponent_result_detail TEXT",
+    )?;
     Ok(conn)
+}
+
+fn add_column_if_missing(conn: &Connection, sql: &str) -> rusqlite::Result<()> {
+    match conn.execute(sql, []) {
+        Ok(_) => Ok(()),
+        Err(ref e) if e.to_string().contains("duplicate column") => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn is_month_fetched(conn: &Connection, year: i32, month: i32) -> rusqlite::Result<bool> {
@@ -89,8 +104,8 @@ pub fn unmark_month_fetched(conn: &Connection, year: i32, month: i32) -> rusqlit
 
 pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO games (uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, user_color, user_rating, opponent_rating, user_result)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+        "INSERT INTO games (uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(uuid) DO UPDATE SET
             pgn = excluded.pgn,
             url = excluded.url,
@@ -102,7 +117,9 @@ pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
             user_color = excluded.user_color,
             user_rating = excluded.user_rating,
             opponent_rating = excluded.opponent_rating,
-            user_result = excluded.user_result",
+            user_result = excluded.user_result,
+            result_detail = excluded.result_detail,
+            opponent_result_detail = excluded.opponent_result_detail",
         params![
             game.uuid,
             game.pgn,
@@ -116,6 +133,8 @@ pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
             game.user_rating,
             game.opponent_rating,
             game.user_result.as_str(),
+            game.user_result_detail.map(|d| d.as_str()),
+            game.opponent_result_detail.map(|d| d.as_str()),
         ],
     )?;
     Ok(())
@@ -231,12 +250,18 @@ fn row_to_game(row: &rusqlite::Row) -> rusqlite::Result<Game> {
             "loss" => GameResult::Loss,
             _ => GameResult::Draw,
         },
+        user_result_detail: row
+            .get::<_, Option<String>>(12)?
+            .and_then(|s| ResultDetail::from_str_opt(&s)),
+        opponent_result_detail: row
+            .get::<_, Option<String>>(13)?
+            .and_then(|s| ResultDetail::from_str_opt(&s)),
     })
 }
 
 const GAME_COLUMNS: &str =
     "uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name,
-     user_color, user_rating, opponent_rating, user_result";
+     user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail";
 
 pub fn get_unanalyzed_games(
     conn: &Connection,
@@ -841,6 +866,8 @@ mod tests {
             user_rating: 500,
             opponent_rating: 520,
             user_result: GameResult::Win,
+            user_result_detail: None,
+            opponent_result_detail: Some(ResultDetail::Checkmate),
         }
     }
 
@@ -867,6 +894,24 @@ mod tests {
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].uuid, "abc-123");
         assert_eq!(games[0].user_rating, 500);
+        assert_eq!(games[0].user_result_detail, None);
+        assert_eq!(
+            games[0].opponent_result_detail,
+            Some(ResultDetail::Checkmate)
+        );
+    }
+
+    #[test]
+    fn upsert_and_query_game_without_result_detail() {
+        let conn = test_db();
+        let mut game = sample_game("abc-456");
+        game.user_result_detail = None;
+        game.opponent_result_detail = None;
+        upsert_game(&conn, &game).unwrap();
+
+        let games = get_unanalyzed_games(&conn, None, None).unwrap();
+        assert_eq!(games[0].user_result_detail, None);
+        assert_eq!(games[0].opponent_result_detail, None);
     }
 
     #[test]

@@ -9,7 +9,9 @@ use ratatui::{
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
-use crate::models::{AnalyzedMove, Color as ChessColor, GamePhase, MoveClassification, ParsedMove};
+use crate::models::{
+    AnalyzedMove, Color as ChessColor, GamePhase, GameResult, MoveClassification, ParsedMove,
+};
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -148,6 +150,16 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         lines.push(Line::from(spans));
     }
+
+    let result_style = match state.game.user_result {
+        GameResult::Win => Style::default().fg(Color::Green),
+        GameResult::Loss => Style::default().fg(Color::Red),
+        GameResult::Draw => Style::default().fg(Color::Yellow),
+    };
+    lines.push(Line::from(Span::styled(
+        format!("     {}", state.game.result_label()),
+        result_style,
+    )));
 
     let total_lines = lines.len();
     let visible_height = inner.height as usize;
