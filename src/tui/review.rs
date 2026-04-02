@@ -9,7 +9,7 @@ use ratatui::{
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
-use crate::models::{AnalyzedMove, Color as ChessColor, MoveClassification, ParsedMove};
+use crate::models::{AnalyzedMove, Color as ChessColor, GamePhase, MoveClassification, ParsedMove};
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -86,6 +86,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
         format!("     {white_label:<8}{black_label}"),
         Style::default().fg(Color::DarkGray),
     )])];
+    let mut last_phase: Option<GamePhase> = None;
     let mut i = 0;
     while i < state.parsed_moves.len() {
         let pm = &state.parsed_moves[i];
@@ -99,6 +100,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         const COL_WIDTH: usize = 8;
 
+        let mut line_last_color = pm.color;
         if pm.color == ChessColor::White {
             let half_move_idx = i + 1;
             let cls = find_classification(state, pm.move_number, pm.color);
@@ -119,6 +121,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
                 let is_current2 = state.current_half_move == half_move_idx2;
                 let style2 = move_style(is_current2, cls2);
                 spans.push(Span::styled(format!("{}{}", pm2.san, annotation2), style2));
+                line_last_color = ChessColor::Black;
                 i += 1;
             }
         } else {
@@ -130,6 +133,17 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
             let style = move_style(is_current, cls);
             spans.push(Span::styled(format!("{}{}", pm.san, annotation), style));
             i += 1;
+        }
+
+        let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
+        if let Some(phase) = phase_transition_label(last_phase, line_phase) {
+            spans.push(Span::styled(
+                format!("  {}", phase),
+                Style::default().fg(Color::DarkGray),
+            ));
+        }
+        if line_phase.is_some() {
+            last_phase = line_phase;
         }
 
         lines.push(Line::from(spans));
@@ -434,6 +448,16 @@ fn find_classification(
     find_analyzed_move(state, move_number, color).map(|am| am.classification)
 }
 
+fn phase_transition_label(
+    last_phase: Option<GamePhase>,
+    current_phase: Option<GamePhase>,
+) -> Option<GamePhase> {
+    match (last_phase, current_phase) {
+        (Some(prev), Some(curr)) if prev != curr => Some(curr),
+        _ => None,
+    }
+}
+
 fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
     let base = if is_current {
         Style::default().add_modifier(Modifier::REVERSED)
@@ -652,5 +676,35 @@ mod tests {
         assert_eq!(w_caps, vec!['n']);
         assert!(b_caps.is_empty());
         assert_eq!(material_diff(&w_caps, &b_caps), 3);
+    }
+
+    #[test]
+    fn phase_transition_no_previous() {
+        assert_eq!(phase_transition_label(None, Some(GamePhase::Opening)), None);
+    }
+
+    #[test]
+    fn phase_transition_same_phase() {
+        assert_eq!(
+            phase_transition_label(Some(GamePhase::Opening), Some(GamePhase::Opening)),
+            None
+        );
+    }
+
+    #[test]
+    fn phase_transition_on_change() {
+        assert_eq!(
+            phase_transition_label(Some(GamePhase::Opening), Some(GamePhase::Middlegame)),
+            Some(GamePhase::Middlegame)
+        );
+        assert_eq!(
+            phase_transition_label(Some(GamePhase::Middlegame), Some(GamePhase::Endgame)),
+            Some(GamePhase::Endgame)
+        );
+    }
+
+    #[test]
+    fn phase_transition_no_analysis_data() {
+        assert_eq!(phase_transition_label(Some(GamePhase::Opening), None), None);
     }
 }
