@@ -415,7 +415,7 @@ fn draw_footer(frame: &mut Frame, area: Rect) {
         Span::raw(" "),
         Span::styled("←/→", Style::default().fg(Color::Cyan)),
         Span::raw(" step "),
-        Span::styled("Home/End", Style::default().fg(Color::Cyan)),
+        Span::styled("gg/G", Style::default().fg(Color::Cyan)),
         Span::raw(" start/end "),
         Span::styled("f", Style::default().fg(Color::Cyan)),
         Span::raw(" flip "),

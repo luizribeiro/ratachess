@@ -181,6 +181,8 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::raw("│ "),
         Span::styled("↑↓", Style::default().fg(Color::Cyan)),
         Span::raw(" navigate "),
+        Span::styled("gg/G", Style::default().fg(Color::Cyan)),
+        Span::raw(" top/bottom "),
         Span::styled("Enter", Style::default().fg(Color::Cyan)),
         Span::raw(" review "),
         Span::styled("1-4", Style::default().fg(Color::Cyan)),

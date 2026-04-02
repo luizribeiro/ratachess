@@ -19,6 +19,7 @@ pub struct App {
     pub review_state: Option<GameReviewState>,
     pub conn: Connection,
     pub should_quit: bool,
+    pub pending_g: bool,
 }
 
 pub struct GamesListState {
@@ -63,6 +64,7 @@ impl App {
             review_state: None,
             conn,
             should_quit: false,
+            pending_g: false,
         })
     }
 
@@ -91,6 +93,7 @@ impl App {
     }
 
     pub fn select_game(&mut self) {
+        self.pending_g = false;
         let Some(idx) = self.games_state.table_state.selected() else {
             return;
         };
@@ -114,6 +117,7 @@ impl App {
     }
 
     pub fn back_to_list(&mut self) {
+        self.pending_g = false;
         self.screen = Screen::GamesList;
         self.review_state = None;
     }
