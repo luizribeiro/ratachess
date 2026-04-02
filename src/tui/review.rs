@@ -76,7 +76,16 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
         return;
     }
 
-    let mut lines: Vec<Line> = Vec::new();
+    let game = &state.game;
+    let (white_label, black_label) = match game.user_color {
+        ChessColor::White => ("You", "Opp"),
+        ChessColor::Black => ("Opp", "You"),
+    };
+
+    let mut lines: Vec<Line> = vec![Line::from(vec![Span::styled(
+        format!("     {white_label:<8}{black_label}"),
+        Style::default().fg(Color::DarkGray),
+    )])];
     let mut i = 0;
     while i < state.parsed_moves.len() {
         let pm = &state.parsed_moves[i];
@@ -126,7 +135,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
     let total_lines = lines.len();
     let visible_height = inner.height as usize;
-    let current_line = current_move_line(state);
+    let current_line = current_move_line(state) + 1;
     let scroll = if current_line >= visible_height {
         (current_line - visible_height / 2).min(total_lines.saturating_sub(visible_height))
     } else {
