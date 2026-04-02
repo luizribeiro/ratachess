@@ -153,20 +153,20 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     .split(inner);
 
     let game = &state.game;
-    let white_king = Span::styled(
-        " ♚ ",
-        Style::default()
-            .fg(Color::Rgb(255, 255, 220))
-            .bg(board::DARK_SQUARE)
-            .add_modifier(Modifier::BOLD),
-    );
-    let black_king = Span::styled(
-        " ♚ ",
-        Style::default()
-            .fg(Color::Rgb(30, 30, 30))
-            .bg(board::LIGHT_SQUARE)
-            .add_modifier(Modifier::BOLD),
-    );
+    let king_span = |color: ChessColor| -> Span<'static> {
+        let (fg, bg) = match color {
+            ChessColor::White => (Color::Rgb(255, 255, 220), board::DARK_SQUARE),
+            ChessColor::Black => (Color::Rgb(30, 30, 30), board::LIGHT_SQUARE),
+        };
+        Span::styled(
+            " ♚ ",
+            Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD),
+        )
+    };
+    let opp_color = match game.user_color {
+        ChessColor::White => ChessColor::Black,
+        ChessColor::Black => ChessColor::White,
+    };
     let name_left = format!(" You ({})", game.user_rating);
     let name_right = format!("Opp ({}) ", game.opponent_rating);
     let left_len = 1 + 3 + name_left.len();
@@ -174,20 +174,22 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let name_gap = (rows[0].width as usize).saturating_sub(left_len + right_len);
     let names_line = Line::from(vec![
         Span::raw(" "),
-        white_king,
+        king_span(game.user_color),
         Span::styled(name_left, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(name_gap)),
         Span::styled(name_right, Style::default().fg(Color::DarkGray)),
-        black_king,
+        king_span(opp_color),
         Span::raw(" "),
     ]);
     frame.render_widget(Paragraph::new(names_line), rows[0]);
 
     let (w_clock, b_clock) = current_clocks(state);
-    let w_text = widgets::format_clock(w_clock);
-    let b_text = widgets::format_clock(b_clock);
-    let left = format!("  {w_text}");
-    let right = format!("{b_text}  ");
+    let (user_clock, opp_clock) = match game.user_color {
+        ChessColor::White => (w_clock, b_clock),
+        ChessColor::Black => (b_clock, w_clock),
+    };
+    let left = format!("  {}", widgets::format_clock(user_clock));
+    let right = format!("{}  ", widgets::format_clock(opp_clock));
     let gap = (rows[1].width as usize).saturating_sub(left.len() + right.len());
     let clock_line = Line::from(vec![
         Span::styled(left, Style::default().fg(Color::DarkGray)),
@@ -199,22 +201,26 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let fen = current_fen(state);
     let (w_caps, b_caps) = captured_pieces(&fen);
     let diff = material_diff(&w_caps, &b_caps);
-    let w_side = if diff > 0 {
-        format!("  {} +{diff}", format_captures(&w_caps))
-    } else {
-        format!("  {}", format_captures(&w_caps))
+    let (user_caps, opp_caps, user_diff) = match game.user_color {
+        ChessColor::White => (&w_caps, &b_caps, diff),
+        ChessColor::Black => (&b_caps, &w_caps, -diff),
     };
-    let b_side = if diff < 0 {
-        format!("{} +{}  ", format_captures(&b_caps), -diff)
+    let left_caps = if user_diff > 0 {
+        format!("  {} +{user_diff}", format_captures(user_caps))
     } else {
-        format!("{}  ", format_captures(&b_caps))
+        format!("  {}", format_captures(user_caps))
     };
-    let cap_gap =
-        (rows[2].width as usize).saturating_sub(w_side.chars().count() + b_side.chars().count());
+    let right_caps = if user_diff < 0 {
+        format!("{} +{}  ", format_captures(opp_caps), -user_diff)
+    } else {
+        format!("{}  ", format_captures(opp_caps))
+    };
+    let cap_gap = (rows[2].width as usize)
+        .saturating_sub(left_caps.chars().count() + right_caps.chars().count());
     let captures_line = Line::from(vec![
-        Span::styled(w_side, Style::default().fg(Color::DarkGray)),
+        Span::styled(left_caps, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(cap_gap)),
-        Span::styled(b_side, Style::default().fg(Color::DarkGray)),
+        Span::styled(right_caps, Style::default().fg(Color::DarkGray)),
     ]);
     frame.render_widget(Paragraph::new(captures_line), rows[2]);
 
