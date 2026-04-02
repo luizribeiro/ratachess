@@ -124,7 +124,11 @@ pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
         _ => GameResult::Loss,
     };
 
-    let (eco_code, opening_name) = extract_opening_from_pgn(pgn);
+    let parsed = crate::pgn::parse_pgn(pgn);
+    let (eco_code, opening_name) = match crate::opening::classify(&parsed) {
+        Some((eco, name)) => (Some(eco), Some(name)),
+        None => (None, None),
+    };
 
     let uuid = raw
         .uuid
@@ -169,22 +173,6 @@ fn result_detail_from_chess_com(s: &str) -> Option<ResultDetail> {
         "timevsinsufficient" => Some(ResultDetail::TimeoutVsInsufficient),
         _ => None,
     }
-}
-
-fn extract_opening_from_pgn(pgn: &str) -> (Option<String>, Option<String>) {
-    let mut eco = None;
-    let mut opening = None;
-    for line in pgn.lines() {
-        if let Some(rest) = line.strip_prefix("[ECO \"") {
-            eco = rest.strip_suffix("\"]").map(|s| s.to_string());
-        } else if let Some(rest) = line.strip_prefix("[ECOUrl \"")
-            && opening.is_none()
-            && let Some(url_part) = rest.strip_suffix("\"]")
-        {
-            opening = url_part.rsplit('/').next().map(|s| s.replace('-', " "));
-        }
-    }
-    (eco, opening)
 }
 
 #[cfg(test)]
@@ -233,8 +221,8 @@ mod tests {
         let game = convert_raw_game(&raw, "l0033z").unwrap();
         assert_eq!(game.user_color, Color::White);
         assert_eq!(game.user_result, GameResult::Win);
-        assert_eq!(game.eco_code.as_deref(), Some("B00"));
-        assert_eq!(game.opening_name.as_deref(), Some("Kings Pawn Opening"));
+        assert_eq!(game.eco_code.as_deref(), Some("C20"));
+        assert_eq!(game.opening_name.as_deref(), Some("King's Pawn Game"));
         assert_eq!(game.user_rating, 500);
         assert_eq!(game.opponent_rating, 520);
         assert_eq!(game.user_result_detail, None);
@@ -294,15 +282,10 @@ mod tests {
     }
 
     #[test]
-    fn extract_opening_from_real_pgn() {
-        let pgn = r#"[Event "Live Chess"]
-[Site "Chess.com"]
-[ECO "B20"]
-[ECOUrl "https://www.chess.com/openings/Sicilian-Defense"]
-
-1. e4 c5 *"#;
-        let (eco, name) = extract_opening_from_pgn(pgn);
-        assert_eq!(eco.as_deref(), Some("B20"));
-        assert_eq!(name.as_deref(), Some("Sicilian Defense"));
+    fn opening_classified_from_moves() {
+        let parsed = crate::pgn::parse_pgn("1. e4 c5 *");
+        let (eco, name) = crate::opening::classify(&parsed).unwrap();
+        assert_eq!(eco, "B20");
+        assert_eq!(name, "Sicilian Defense");
     }
 }

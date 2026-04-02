@@ -4,6 +4,7 @@ mod cli;
 mod db;
 mod engine;
 mod models;
+mod opening;
 mod pgn;
 mod phase;
 mod report;
