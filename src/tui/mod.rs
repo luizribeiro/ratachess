@@ -141,9 +141,32 @@ fn toggle_result_filter(app: &mut App, result: crate::models::GameResult) {
 }
 
 fn handle_review_input(app: &mut App, key: KeyCode) {
+    let Some(ref mut state) = app.review_state else {
+        return;
+    };
+    let max = state.parsed_moves.len();
+
     match key {
-        KeyCode::Esc => app.back_to_list(),
-        KeyCode::Char('q') => app.should_quit = true,
+        KeyCode::Esc => { app.back_to_list(); return; }
+        KeyCode::Char('q') => { app.should_quit = true; return; }
+
+        KeyCode::Right | KeyCode::Char('l') => {
+            if state.current_half_move < max {
+                state.current_half_move += 1;
+            }
+        }
+        KeyCode::Left | KeyCode::Char('h') => {
+            state.current_half_move = state.current_half_move.saturating_sub(1);
+        }
+        KeyCode::Home => {
+            state.current_half_move = 0;
+        }
+        KeyCode::End => {
+            state.current_half_move = max;
+        }
+        KeyCode::Char('f') => {
+            state.board_flipped = !state.board_flipped;
+        }
         _ => {}
     }
 }
