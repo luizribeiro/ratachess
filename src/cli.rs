@@ -1,0 +1,44 @@
+use clap::{Args, Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "chess-trainer", about = "Analyze your chess.com games to find weaknesses")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    Fetch {
+        #[arg(long)]
+        username: String,
+    },
+    Analyze {
+        #[arg(long, default_value_t = 18)]
+        depth: u8,
+        #[arg(long)]
+        limit: Option<usize>,
+        #[arg(long)]
+        time_class: Option<String>,
+    },
+    Report {
+        #[command(subcommand)]
+        kind: ReportKind,
+    },
+    Status,
+}
+
+#[derive(Args, Clone)]
+pub struct ReportFilter {
+    #[arg(long)]
+    pub time_class: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub enum ReportKind {
+    Openings(ReportFilter),
+    Blunders(ReportFilter),
+    Time(ReportFilter),
+    Rating(ReportFilter),
+    Summary(ReportFilter),
+}

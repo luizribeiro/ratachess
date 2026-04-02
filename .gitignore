@@ -1,0 +1,19 @@
+/target
+.devenv
+.devenv.flake.nix
+devenv.lock
+.direnv
+*.db
+*.db-shm
+*.db-wal
+
+# Devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+
+# direnv
+.direnv
+
+# pre-commit
+.pre-commit-config.yaml
