@@ -97,13 +97,18 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
             Style::default().fg(Color::DarkGray),
         ));
 
+        const COL_WIDTH: usize = 8;
+
         if pm.color == ChessColor::White {
             let half_move_idx = i + 1;
             let cls = find_classification(state, pm.move_number, pm.color);
             let annotation = cls.map(widgets::classification_annotation).unwrap_or("");
             let is_current = state.current_half_move == half_move_idx;
             let style = move_style(is_current, cls);
-            spans.push(Span::styled(format!("{}{:<8}", pm.san, annotation), style));
+            let text = format!("{}{}", pm.san, annotation);
+            let pad = COL_WIDTH.saturating_sub(text.len());
+            spans.push(Span::styled(text, style));
+            spans.push(Span::raw(" ".repeat(pad)));
             i += 1;
 
             if i < state.parsed_moves.len() && state.parsed_moves[i].move_number == move_num {
@@ -117,10 +122,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
                 i += 1;
             }
         } else {
-            spans.push(Span::styled(
-                "...     ",
-                Style::default().fg(Color::DarkGray),
-            ));
+            spans.push(Span::raw(" ".repeat(COL_WIDTH)));
             let half_move_idx = i + 1;
             let cls = find_classification(state, pm.move_number, pm.color);
             let annotation = cls.map(widgets::classification_annotation).unwrap_or("");
