@@ -1,6 +1,7 @@
 mod board;
 mod games;
 mod state;
+mod widgets;
 
 use std::io;
 
