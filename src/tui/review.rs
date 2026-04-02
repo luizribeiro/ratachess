@@ -148,6 +148,8 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let rows = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
         Constraint::Min(1),
     ])
     .split(inner);
@@ -165,10 +167,32 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     ]);
     frame.render_widget(Paragraph::new(clock_line), rows[0]);
 
-    let (norm_cp, norm_mate) = current_normalized_eval(state);
-    widgets::draw_eval_bar(frame, rows[1], norm_cp, norm_mate);
+    let fen = current_fen(state);
+    let (w_caps, b_caps) = captured_pieces(&fen);
+    let diff = material_diff(&w_caps, &b_caps);
+    let w_side = if diff < 0 {
+        format!("  {} +{}", format_captures(&w_caps), -diff)
+    } else {
+        format!("  {}", format_captures(&w_caps))
+    };
+    let b_side = if diff > 0 {
+        format!("{} +{diff}  ", format_captures(&b_caps))
+    } else {
+        format!("{}  ", format_captures(&b_caps))
+    };
+    let cap_gap =
+        (rows[1].width as usize).saturating_sub(w_side.chars().count() + b_side.chars().count());
+    let captures_line = Line::from(vec![
+        Span::styled(w_side, Style::default().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(cap_gap)),
+        Span::styled(b_side, Style::default().fg(Color::DarkGray)),
+    ]);
+    frame.render_widget(Paragraph::new(captures_line), rows[1]);
 
-    let content_area = rows[2];
+    let (norm_cp, norm_mate) = current_normalized_eval(state);
+    widgets::draw_eval_bar(frame, rows[3], norm_cp, norm_mate);
+
+    let content_area = rows[4];
 
     if state.current_half_move == 0 {
         let msg = Paragraph::new("\n  Starting position\n\n  Use ←/→ to step through moves")
@@ -237,6 +261,66 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 
     let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
     frame.render_widget(paragraph, content_area);
+}
+
+fn captured_pieces(fen: &str) -> (Vec<char>, Vec<char>) {
+    let board = board::parse_fen_board(fen);
+
+    let starting: &[(char, u8)] = &[('Q', 1), ('R', 2), ('B', 2), ('N', 2), ('P', 8)];
+
+    let mut white_counts = std::collections::HashMap::new();
+    let mut black_counts = std::collections::HashMap::new();
+    for rank in &board {
+        for &piece in rank {
+            if piece == ' ' || piece == 'K' || piece == 'k' {
+                continue;
+            }
+            if piece.is_uppercase() {
+                *white_counts.entry(piece).or_insert(0u8) += 1;
+            } else {
+                *black_counts.entry(piece).or_insert(0u8) += 1;
+            }
+        }
+    }
+
+    let missing =
+        |counts: &std::collections::HashMap<char, u8>, to_key: fn(char) -> char| -> Vec<char> {
+            let mut result = Vec::new();
+            for &(piece, count) in starting {
+                let key = to_key(piece);
+                let present = *counts.get(&key).unwrap_or(&0);
+                for _ in 0..count.saturating_sub(present) {
+                    result.push(key);
+                }
+            }
+            result
+        };
+
+    let white_captures = missing(&black_counts, |c| c.to_ascii_lowercase());
+    let black_captures = missing(&white_counts, |c| c);
+
+    (white_captures, black_captures)
+}
+
+fn format_captures(pieces: &[char]) -> String {
+    pieces.iter().map(|&c| board::piece_to_symbol(c)).collect()
+}
+
+fn piece_value(piece: char) -> i32 {
+    match piece.to_ascii_uppercase() {
+        'Q' => 9,
+        'R' => 5,
+        'B' => 3,
+        'N' => 3,
+        'P' => 1,
+        _ => 0,
+    }
+}
+
+fn material_diff(white_captures: &[char], black_captures: &[char]) -> i32 {
+    let w_val: i32 = white_captures.iter().map(|&c| piece_value(c)).sum();
+    let b_val: i32 = black_captures.iter().map(|&c| piece_value(c)).sum();
+    w_val - b_val
 }
 
 fn current_normalized_eval(state: &GameReviewState) -> (Option<i32>, Option<i32>) {
@@ -460,5 +544,57 @@ mod tests {
             make_move(ChessColor::White, Some(280.0)),
         ];
         assert_eq!(prev_same_color_clock(&moves, 4, Some(300.0)), Some(290.0));
+    }
+
+    #[test]
+    fn captured_pieces_starting_position() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let (w, b) = captured_pieces(fen);
+        assert!(w.is_empty());
+        assert!(b.is_empty());
+    }
+
+    #[test]
+    fn captured_pieces_missing_black_pawn_and_knight() {
+        let fen = "rnbqkb1r/ppppppp1/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let (w, b) = captured_pieces(fen);
+        assert_eq!(w, vec!['n', 'p']);
+        assert!(b.is_empty());
+    }
+
+    #[test]
+    fn captured_pieces_missing_white_queen() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1";
+        let (w, b) = captured_pieces(fen);
+        assert!(w.is_empty());
+        assert_eq!(b, vec!['Q']);
+    }
+
+    #[test]
+    fn material_diff_white_ahead() {
+        let w_caps = vec!['q'];
+        let b_caps = vec!['P'];
+        assert_eq!(material_diff(&w_caps, &b_caps), 8);
+    }
+
+    #[test]
+    fn material_diff_equal() {
+        let w_caps = vec!['n'];
+        let b_caps = vec!['B'];
+        assert_eq!(material_diff(&w_caps, &b_caps), 0);
+    }
+
+    #[test]
+    fn material_diff_black_ahead() {
+        let w_caps: Vec<char> = vec![];
+        let b_caps = vec!['R'];
+        assert_eq!(material_diff(&w_caps, &b_caps), -5);
+    }
+
+    #[test]
+    fn format_captures_produces_symbols() {
+        let caps = vec!['q', 'p'];
+        let result = format_captures(&caps);
+        assert_eq!(result, "♛♟");
     }
 }

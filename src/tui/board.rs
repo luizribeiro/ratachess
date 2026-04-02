@@ -18,7 +18,7 @@ const PIECE_SYMBOLS: &[(char, &str)] = &[
     ('p', "♟"),
 ];
 
-fn piece_to_symbol(piece: char) -> &'static str {
+pub fn piece_to_symbol(piece: char) -> &'static str {
     PIECE_SYMBOLS
         .iter()
         .find(|(c, _)| *c == piece)
