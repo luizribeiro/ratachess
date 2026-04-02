@@ -169,9 +169,10 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         .find(|am| am.move_number == pm.move_number && am.color == pm.color);
 
     let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::raw(""));
 
     lines.push(Line::from(vec![
-        Span::styled("  Move: ", Style::default().fg(Color::DarkGray)),
+        Span::styled("  Move:  ", Style::default().fg(Color::DarkGray)),
         Span::raw(format!(
             "{}. {}{}",
             pm.move_number,
@@ -183,14 +184,13 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
             pm.san
         )),
     ]));
-    lines.push(Line::raw(""));
 
     if let Some(am) = analyzed {
         let cls_color = widgets::classification_color(am.classification);
 
         lines.push(Line::from(vec![
-            Span::styled("  Eval:  ", Style::default().fg(Color::DarkGray)),
-            Span::raw(widgets::format_eval(norm_cp, norm_mate)),
+            Span::styled("  Best:  ", Style::default().fg(Color::DarkGray)),
+            Span::raw(am.best_move_uci.clone()),
         ]));
 
         lines.push(Line::from(vec![
@@ -201,17 +201,7 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
             ),
         ]));
 
-        if am.eval_loss_cp > 0 {
-            lines.push(Line::from(vec![
-                Span::styled("  Loss:  ", Style::default().fg(Color::DarkGray)),
-                Span::raw(format!("{} cp", am.eval_loss_cp)),
-            ]));
-        }
-
-        lines.push(Line::from(vec![
-            Span::styled("  Best:  ", Style::default().fg(Color::DarkGray)),
-            Span::raw(am.best_move_uci.clone()),
-        ]));
+        lines.push(Line::raw(""));
 
         lines.push(Line::from(vec![
             Span::styled("  Phase: ", Style::default().fg(Color::DarkGray)),
