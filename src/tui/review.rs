@@ -9,7 +9,7 @@ use ratatui::{
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
-use crate::models::{AnalyzedMove, Color as ChessColor, MoveClassification};
+use crate::models::{AnalyzedMove, Color as ChessColor, MoveClassification, ParsedMove};
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -153,11 +153,15 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     .split(inner);
 
     let (w_clock, b_clock) = current_clocks(state);
+    let w_text = widgets::format_clock(w_clock);
+    let b_text = widgets::format_clock(b_clock);
+    let left = format!("  W {w_text}");
+    let right = format!("{b_text} B  ");
+    let gap = (rows[0].width as usize).saturating_sub(left.len() + right.len());
     let clock_line = Line::from(vec![
-        Span::styled("  W ", Style::default().fg(Color::DarkGray)),
-        Span::raw(widgets::format_clock(w_clock)),
-        Span::styled("    B ", Style::default().fg(Color::DarkGray)),
-        Span::raw(widgets::format_clock(b_clock)),
+        Span::styled(left, Style::default().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(gap)),
+        Span::styled(right, Style::default().fg(Color::DarkGray)),
     ]);
     frame.render_widget(Paragraph::new(clock_line), rows[0]);
 
@@ -167,8 +171,9 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let content_area = rows[2];
 
     if state.current_half_move == 0 {
-        let msg = Paragraph::new("  Starting position\n\n  Use ←/→ to step through moves")
-            .style(Style::default().fg(Color::DarkGray));
+        let msg = Paragraph::new("\n  Starting position\n\n  Use ←/→ to step through moves")
+            .style(Style::default().fg(Color::DarkGray))
+            .wrap(Wrap { trim: false });
         frame.render_widget(msg, content_area);
         return;
     }
@@ -182,8 +187,7 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::raw(""));
 
-    let time_spent_suffix = analyzed
-        .and_then(|am| am.time_spent)
+    let time_spent_suffix = compute_time_spent(state)
         .map(|s| format!(" ({:.1}s)", s))
         .unwrap_or_default();
 
@@ -316,15 +320,43 @@ fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
     }
 }
 
+fn compute_time_spent(state: &GameReviewState) -> Option<f64> {
+    if state.current_half_move == 0 {
+        return None;
+    }
+    let idx = state.current_half_move - 1;
+    let init = widgets::parse_initial_clock(&state.game.time_control);
+    time_spent_at(&state.parsed_moves, idx, init)
+}
+
+fn time_spent_at(moves: &[ParsedMove], idx: usize, initial: Option<f64>) -> Option<f64> {
+    let curr = moves[idx].clock_seconds?;
+    let prev = prev_same_color_clock(moves, idx, initial)?;
+    let spent = prev - curr;
+    if spent > 0.0 { Some(spent) } else { None }
+}
+
+fn prev_same_color_clock(moves: &[ParsedMove], idx: usize, initial: Option<f64>) -> Option<f64> {
+    let color = moves[idx].color;
+    for i in (0..idx).rev() {
+        if moves[i].color == color
+            && let Some(c) = moves[i].clock_seconds
+        {
+            return Some(c);
+        }
+    }
+    initial
+}
+
 fn current_clocks(state: &GameReviewState) -> (Option<f64>, Option<f64>) {
-    let mut white_clock = None;
-    let mut black_clock = None;
-    for i in 0..state.current_half_move {
-        let pm = &state.parsed_moves[i];
-        if let Some(am) = find_analyzed_move(state, pm.move_number, pm.color) {
-            match am.color {
-                ChessColor::White => white_clock = am.clock_seconds,
-                ChessColor::Black => black_clock = am.clock_seconds,
+    let init = widgets::parse_initial_clock(&state.game.time_control);
+    let mut white_clock = init;
+    let mut black_clock = init;
+    for pm in &state.parsed_moves[..state.current_half_move] {
+        if let Some(c) = pm.clock_seconds {
+            match pm.color {
+                ChessColor::White => white_clock = Some(c),
+                ChessColor::Black => black_clock = Some(c),
             }
         }
     }
@@ -337,4 +369,81 @@ fn current_move_line(state: &GameReviewState) -> usize {
     }
     let pm = &state.parsed_moves[state.current_half_move - 1];
     (pm.move_number - 1) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::ParsedMove;
+
+    fn make_move(color: ChessColor, clock: Option<f64>) -> ParsedMove {
+        ParsedMove {
+            san: String::new(),
+            uci: String::new(),
+            fen_before: String::new(),
+            fen_after: String::new(),
+            move_number: 1,
+            color,
+            clock_seconds: clock,
+        }
+    }
+
+    #[test]
+    fn time_spent_first_white_move_with_initial() {
+        let moves = vec![make_move(ChessColor::White, Some(295.0))];
+        assert_eq!(time_spent_at(&moves, 0, Some(300.0)), Some(5.0));
+    }
+
+    #[test]
+    fn time_spent_first_black_move_with_initial() {
+        let moves = vec![
+            make_move(ChessColor::White, Some(298.0)),
+            make_move(ChessColor::Black, Some(296.0)),
+        ];
+        assert_eq!(time_spent_at(&moves, 1, Some(300.0)), Some(4.0));
+    }
+
+    #[test]
+    fn time_spent_uses_same_color_prev() {
+        let moves = vec![
+            make_move(ChessColor::White, Some(290.0)),
+            make_move(ChessColor::Black, Some(295.0)),
+            make_move(ChessColor::White, Some(285.0)),
+        ];
+        assert_eq!(time_spent_at(&moves, 2, Some(300.0)), Some(5.0));
+    }
+
+    #[test]
+    fn time_spent_none_when_no_initial_and_first_move() {
+        let moves = vec![make_move(ChessColor::White, Some(295.0))];
+        assert_eq!(time_spent_at(&moves, 0, None), None);
+    }
+
+    #[test]
+    fn time_spent_none_when_clock_missing() {
+        let moves = vec![make_move(ChessColor::White, None)];
+        assert_eq!(time_spent_at(&moves, 0, Some(300.0)), None);
+    }
+
+    #[test]
+    fn time_spent_none_when_increment_raises_clock() {
+        let moves = vec![
+            make_move(ChessColor::White, Some(300.0)),
+            make_move(ChessColor::Black, Some(299.0)),
+            make_move(ChessColor::White, Some(302.0)),
+        ];
+        assert_eq!(time_spent_at(&moves, 2, Some(300.0)), None);
+    }
+
+    #[test]
+    fn prev_clock_skips_missing() {
+        let moves = vec![
+            make_move(ChessColor::White, Some(290.0)),
+            make_move(ChessColor::Black, Some(295.0)),
+            make_move(ChessColor::White, None),
+            make_move(ChessColor::Black, Some(290.0)),
+            make_move(ChessColor::White, Some(280.0)),
+        ];
+        assert_eq!(prev_same_color_clock(&moves, 4, Some(300.0)), Some(290.0));
+    }
 }

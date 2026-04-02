@@ -49,6 +49,16 @@ pub fn format_clock(seconds: Option<f64>) -> String {
     }
 }
 
+pub fn parse_initial_clock(time_control: &str) -> Option<f64> {
+    time_control
+        .split('+')
+        .next()?
+        .split('/')
+        .next_back()?
+        .parse::<f64>()
+        .ok()
+}
+
 pub fn draw_eval_bar(frame: &mut Frame, area: Rect, cp: Option<i32>, mate: Option<i32>) {
     let ratio = eval_to_ratio(cp, mate);
     let label = format_eval(cp, mate);
@@ -147,6 +157,31 @@ mod tests {
         let (cp, mate) = normalize_display_eval(None, Some(3), ChessColor::Black);
         assert_eq!(cp, None);
         assert_eq!(mate, Some(3));
+    }
+
+    #[test]
+    fn parse_initial_clock_simple() {
+        assert_eq!(parse_initial_clock("300"), Some(300.0));
+    }
+
+    #[test]
+    fn parse_initial_clock_with_increment() {
+        assert_eq!(parse_initial_clock("600+5"), Some(600.0));
+    }
+
+    #[test]
+    fn parse_initial_clock_daily_format() {
+        assert_eq!(parse_initial_clock("1/259200"), Some(259200.0));
+    }
+
+    #[test]
+    fn parse_initial_clock_empty() {
+        assert_eq!(parse_initial_clock(""), None);
+    }
+
+    #[test]
+    fn parse_initial_clock_invalid() {
+        assert_eq!(parse_initial_clock("abc"), None);
     }
 
     #[test]
