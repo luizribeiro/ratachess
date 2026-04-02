@@ -31,10 +31,7 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         .as_deref()
         .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
 
-    let title = format!(
-        " You ({}) vs Opponent ({}) │ {} {} │ {} ",
-        game.user_rating, game.opponent_rating, game.time_class, game.time_control, opening,
-    );
+    let title = format!(" {} {} │ {} ", game.time_class, game.time_control, opening,);
 
     let block = Block::default()
         .borders(Borders::BOTTOM)
@@ -150,22 +147,34 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
+        Constraint::Length(1),
         Constraint::Min(1),
     ])
     .split(inner);
 
+    let game = &state.game;
+    let name_left = format!("  You ({})", game.user_rating);
+    let name_right = format!("Opp ({})  ", game.opponent_rating);
+    let name_gap = (rows[0].width as usize).saturating_sub(name_left.len() + name_right.len());
+    let names_line = Line::from(vec![
+        Span::styled(name_left, Style::default().fg(Color::DarkGray)),
+        Span::raw(" ".repeat(name_gap)),
+        Span::styled(name_right, Style::default().fg(Color::DarkGray)),
+    ]);
+    frame.render_widget(Paragraph::new(names_line), rows[0]);
+
     let (w_clock, b_clock) = current_clocks(state);
     let w_text = widgets::format_clock(w_clock);
     let b_text = widgets::format_clock(b_clock);
-    let left = format!("  W {w_text}");
-    let right = format!("{b_text} B  ");
-    let gap = (rows[0].width as usize).saturating_sub(left.len() + right.len());
+    let left = format!("  {w_text}");
+    let right = format!("{b_text}  ");
+    let gap = (rows[1].width as usize).saturating_sub(left.len() + right.len());
     let clock_line = Line::from(vec![
         Span::styled(left, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(gap)),
         Span::styled(right, Style::default().fg(Color::DarkGray)),
     ]);
-    frame.render_widget(Paragraph::new(clock_line), rows[0]);
+    frame.render_widget(Paragraph::new(clock_line), rows[1]);
 
     let fen = current_fen(state);
     let (w_caps, b_caps) = captured_pieces(&fen);
@@ -181,18 +190,18 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         format!("{}  ", format_captures(&b_caps))
     };
     let cap_gap =
-        (rows[1].width as usize).saturating_sub(w_side.chars().count() + b_side.chars().count());
+        (rows[2].width as usize).saturating_sub(w_side.chars().count() + b_side.chars().count());
     let captures_line = Line::from(vec![
         Span::styled(w_side, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(cap_gap)),
         Span::styled(b_side, Style::default().fg(Color::DarkGray)),
     ]);
-    frame.render_widget(Paragraph::new(captures_line), rows[1]);
+    frame.render_widget(Paragraph::new(captures_line), rows[2]);
 
     let (norm_cp, norm_mate) = current_normalized_eval(state);
-    widgets::draw_eval_bar(frame, rows[3], norm_cp, norm_mate);
+    widgets::draw_eval_bar(frame, rows[4], norm_cp, norm_mate);
 
-    let content_area = rows[4];
+    let content_area = rows[5];
 
     if state.current_half_move == 0 {
         let msg = Paragraph::new("\n  Starting position\n\n  Use ←/→ to step through moves")
