@@ -64,7 +64,8 @@ fn draw_main_area(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 
 fn draw_board_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let fen = current_fen(state);
-    let board_lines = board::render_board(&fen, state.board_flipped);
+    let last_uci = current_move_uci(state);
+    let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
 
     let block = Block::default().borders(Borders::RIGHT);
     let inner = block.inner(area);
@@ -265,6 +266,13 @@ fn draw_footer(frame: &mut Frame, area: Rect) {
         Span::raw(" quit"),
     ]);
     frame.render_widget(Paragraph::new(line), area);
+}
+
+fn current_move_uci(state: &GameReviewState) -> Option<String> {
+    if state.current_half_move == 0 {
+        return None;
+    }
+    Some(state.parsed_moves[state.current_half_move - 1].uci.clone())
 }
 
 fn current_fen(state: &GameReviewState) -> String {

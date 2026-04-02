@@ -17,9 +17,31 @@ fn piece_to_symbol(piece: char) -> &'static str {
 
 const LIGHT_SQUARE: Color = Color::Rgb(181, 136, 99);
 const DARK_SQUARE: Color = Color::Rgb(240, 217, 181);
+const HIGHLIGHT_LIGHT: Color = Color::Rgb(205, 210, 106);
+const HIGHLIGHT_DARK: Color = Color::Rgb(170, 162, 58);
 
-fn square_bg(rank: usize, file: usize) -> Color {
-    if (rank + file) % 2 == 0 { DARK_SQUARE } else { LIGHT_SQUARE }
+fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
+    match (highlighted, (rank + file) % 2 == 0) {
+        (true, true) => HIGHLIGHT_LIGHT,
+        (true, false) => HIGHLIGHT_DARK,
+        (false, true) => DARK_SQUARE,
+        (false, false) => LIGHT_SQUARE,
+    }
+}
+
+fn parse_uci_squares(uci: &str) -> Vec<(usize, usize)> {
+    let bytes = uci.as_bytes();
+    let mut squares = Vec::new();
+    for chunk in [&bytes[..2.min(bytes.len())], &bytes[2..4.min(bytes.len())]] {
+        if chunk.len() == 2 {
+            let file = (chunk[0].wrapping_sub(b'a')) as usize;
+            let rank = (chunk[1].wrapping_sub(b'1')) as usize;
+            if file < 8 && rank < 8 {
+                squares.push((7 - rank, file));
+            }
+        }
+    }
+    squares
 }
 
 pub fn parse_fen_board(fen: &str) -> [[char; 8]; 8] {
@@ -46,8 +68,9 @@ pub fn parse_fen_board(fen: &str) -> [[char; 8]; 8] {
     board
 }
 
-pub fn render_board(fen: &str, flipped: bool) -> Vec<Line<'static>> {
+pub fn render_board(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> Vec<Line<'static>> {
     let board = parse_fen_board(fen);
+    let highlights = last_move_uci.map(parse_uci_squares).unwrap_or_default();
     let mut lines: Vec<Line<'static>> = Vec::with_capacity(10);
 
     let rank_order: Vec<usize> = if flipped {
@@ -69,7 +92,8 @@ pub fn render_board(fen: &str, flipped: bool) -> Vec<Line<'static>> {
             Style::default().fg(Color::DarkGray),
         ));
         for &file_idx in &file_order {
-            let bg = square_bg(rank_idx, file_idx);
+            let highlighted = highlights.contains(&(rank_idx, file_idx));
+            let bg = square_bg(rank_idx, file_idx, highlighted);
             let piece = board[rank_idx][file_idx];
             let fg = if piece.is_uppercase() {
                 Color::Rgb(255, 255, 220)
@@ -129,15 +153,27 @@ mod tests {
 
     #[test]
     fn render_board_produces_9_lines() {
-        let lines = render_board(STARTING_FEN, false);
+        let lines = render_board(STARTING_FEN, false, None);
         assert_eq!(lines.len(), 9);
     }
 
     #[test]
     fn render_board_flipped_reverses_ranks() {
-        let normal = render_board(STARTING_FEN, false);
-        let flipped = render_board(STARTING_FEN, true);
+        let normal = render_board(STARTING_FEN, false, None);
+        let flipped = render_board(STARTING_FEN, true, None);
         assert_ne!(format!("{:?}", normal[0]), format!("{:?}", flipped[0]));
+    }
+
+    #[test]
+    fn parse_uci_squares_e2e4() {
+        let squares = parse_uci_squares("e2e4");
+        assert_eq!(squares, vec![(6, 4), (4, 4)]);
+    }
+
+    #[test]
+    fn parse_uci_squares_a7a8q() {
+        let squares = parse_uci_squares("a7a8q");
+        assert_eq!(squares, vec![(1, 0), (0, 0)]);
     }
 
     #[test]
