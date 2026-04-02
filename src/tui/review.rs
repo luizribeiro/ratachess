@@ -137,10 +137,10 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
         if let Some(phase) = phase_transition_label(last_phase, line_phase) {
-            spans.push(Span::styled(
-                format!("  {}", phase),
+            lines.push(Line::from(Span::styled(
+                format!("     ── {} ──", phase),
                 Style::default().fg(Color::DarkGray),
-            ));
+            )));
         }
         if line_phase.is_some() {
             last_phase = line_phase;
@@ -528,8 +528,40 @@ fn current_move_line(state: &GameReviewState) -> usize {
     if state.current_half_move == 0 {
         return 0;
     }
-    let pm = &state.parsed_moves[state.current_half_move - 1];
-    (pm.move_number - 1) as usize
+    let target = &state.parsed_moves[state.current_half_move - 1];
+    let base = (target.move_number - 1) as usize;
+
+    let mut phase_rows = 0;
+    let mut last_phase: Option<GamePhase> = None;
+    let mut i = 0;
+    while i < state.parsed_moves.len() {
+        let pm = &state.parsed_moves[i];
+        let move_num = pm.move_number;
+        if move_num > target.move_number {
+            break;
+        }
+
+        let mut line_last_color = pm.color;
+        if pm.color == ChessColor::White {
+            i += 1;
+            if i < state.parsed_moves.len() && state.parsed_moves[i].move_number == move_num {
+                line_last_color = ChessColor::Black;
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+
+        let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
+        if phase_transition_label(last_phase, line_phase).is_some() {
+            phase_rows += 1;
+        }
+        if line_phase.is_some() {
+            last_phase = line_phase;
+        }
+    }
+
+    base + phase_rows
 }
 
 #[cfg(test)]
