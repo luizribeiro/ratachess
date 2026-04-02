@@ -1,6 +1,6 @@
 use rusqlite::{Connection, params};
 
-use crate::models::{AnalyzedMove, Color, Game, GameResult, TimeClass};
+use crate::models::{AnalyzedMove, Color, Game, GamePhase, GameResult, MoveClassification, TimeClass};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS fetched_months (
@@ -158,6 +158,36 @@ pub fn mark_game_analyzed(conn: &Connection, uuid: &str) -> rusqlite::Result<()>
     Ok(())
 }
 
+fn row_to_analyzed_move(row: &rusqlite::Row) -> rusqlite::Result<AnalyzedMove> {
+    Ok(AnalyzedMove {
+        game_uuid: row.get(0)?,
+        move_number: row.get(1)?,
+        color: match row.get::<_, String>(2)?.as_str() {
+            "white" => Color::White,
+            _ => Color::Black,
+        },
+        san: row.get(3)?,
+        uci: row.get(4)?,
+        eval_before_cp: row.get(5)?,
+        eval_before_mate: row.get(6)?,
+        eval_after_cp: row.get(7)?,
+        eval_after_mate: row.get(8)?,
+        best_move_uci: row.get(9)?,
+        classification: MoveClassification::from_str_opt(&row.get::<_, String>(10)?)
+            .unwrap_or(MoveClassification::Good),
+        eval_loss_cp: row.get(11)?,
+        phase: GamePhase::from_str_opt(&row.get::<_, String>(12)?)
+            .unwrap_or(GamePhase::Middlegame),
+        clock_seconds: row.get(13)?,
+        time_spent: row.get(14)?,
+    })
+}
+
+const ANALYZED_MOVE_COLUMNS: &str =
+    "game_uuid, move_number, color, san, uci, eval_before_cp, eval_before_mate,
+     eval_after_cp, eval_after_mate, best_move_uci, classification, eval_loss_cp,
+     phase, clock_seconds, time_spent";
+
 fn row_to_game(row: &rusqlite::Row) -> rusqlite::Result<Game> {
     Ok(Game {
         uuid: row.get(0)?,
@@ -213,6 +243,61 @@ pub fn get_unanalyzed_games(
         (None, Some(lim)) => stmt.query_map(params![lim], row_to_game)?,
         (None, None) => stmt.query_map([], row_to_game)?,
     };
+    rows.collect()
+}
+
+pub fn get_all_games(
+    conn: &Connection,
+    time_class: Option<&str>,
+    result: Option<&str>,
+) -> rusqlite::Result<Vec<Game>> {
+    let mut conditions = Vec::new();
+    let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+
+    if let Some(tc) = time_class {
+        param_values.push(Box::new(tc.to_string()));
+        conditions.push(format!("time_class = ?{}", param_values.len()));
+    }
+    if let Some(r) = result {
+        param_values.push(Box::new(r.to_string()));
+        conditions.push(format!("user_result = ?{}", param_values.len()));
+    }
+
+    let where_clause = if conditions.is_empty() {
+        String::new()
+    } else {
+        format!(" WHERE {}", conditions.join(" AND "))
+    };
+
+    let sql = format!(
+        "SELECT {GAME_COLUMNS} FROM games{where_clause} ORDER BY end_time DESC"
+    );
+
+    let mut stmt = conn.prepare(&sql)?;
+    let params: Vec<&dyn rusqlite::types::ToSql> = param_values.iter().map(|p| p.as_ref()).collect();
+    let rows = stmt.query_map(params.as_slice(), row_to_game)?;
+    rows.collect()
+}
+
+pub fn get_game_by_uuid(conn: &Connection, uuid: &str) -> rusqlite::Result<Option<Game>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {GAME_COLUMNS} FROM games WHERE uuid = ?1"
+    ))?;
+    let mut rows = stmt.query_map(params![uuid], row_to_game)?;
+    match rows.next() {
+        Some(row) => Ok(Some(row?)),
+        None => Ok(None),
+    }
+}
+
+pub fn get_analyzed_moves_for_game(
+    conn: &Connection,
+    game_uuid: &str,
+) -> rusqlite::Result<Vec<AnalyzedMove>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ANALYZED_MOVE_COLUMNS} FROM analyzed_moves WHERE game_uuid = ?1 ORDER BY move_number, CASE WHEN color = 'white' THEN 0 ELSE 1 END"
+    ))?;
+    let rows = stmt.query_map(params![game_uuid], row_to_analyzed_move)?;
     rows.collect()
 }
 
@@ -758,6 +843,116 @@ mod tests {
         let blitz_only = get_unanalyzed_games(&conn, None, Some("blitz")).unwrap();
         assert_eq!(blitz_only.len(), 1);
         assert_eq!(blitz_only[0].uuid, "blitz-1");
+    }
+
+    #[test]
+    fn get_all_games_no_filter() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+        let mut g2 = sample_game("g2");
+        g2.time_class = TimeClass::Rapid;
+        g2.end_time = 1700000001;
+        upsert_game(&conn, &g2).unwrap();
+
+        let games = get_all_games(&conn, None, None).unwrap();
+        assert_eq!(games.len(), 2);
+        assert_eq!(games[0].uuid, "g2");
+    }
+
+    #[test]
+    fn get_all_games_filter_time_class() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+        let mut g2 = sample_game("g2");
+        g2.time_class = TimeClass::Rapid;
+        upsert_game(&conn, &g2).unwrap();
+
+        let games = get_all_games(&conn, Some("blitz"), None).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].uuid, "g1");
+    }
+
+    #[test]
+    fn get_all_games_filter_result() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+        let mut g2 = sample_game("g2");
+        g2.user_result = GameResult::Loss;
+        upsert_game(&conn, &g2).unwrap();
+
+        let games = get_all_games(&conn, None, Some("loss")).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].uuid, "g2");
+    }
+
+    #[test]
+    fn get_game_by_uuid_found_and_missing() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+
+        assert!(get_game_by_uuid(&conn, "g1").unwrap().is_some());
+        assert!(get_game_by_uuid(&conn, "nonexistent").unwrap().is_none());
+    }
+
+    #[test]
+    fn get_analyzed_moves_for_game_round_trip() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+
+        let moves = vec![
+            AnalyzedMove {
+                game_uuid: "g1".to_string(),
+                move_number: 1,
+                color: Color::White,
+                san: "e4".to_string(),
+                uci: "e2e4".to_string(),
+                eval_before_cp: Some(20),
+                eval_before_mate: None,
+                eval_after_cp: Some(15),
+                eval_after_mate: None,
+                best_move_uci: "e2e4".to_string(),
+                classification: MoveClassification::Best,
+                eval_loss_cp: 5,
+                phase: GamePhase::Opening,
+                clock_seconds: Some(299.0),
+                time_spent: Some(1.0),
+            },
+            AnalyzedMove {
+                game_uuid: "g1".to_string(),
+                move_number: 1,
+                color: Color::Black,
+                san: "e5".to_string(),
+                uci: "e7e5".to_string(),
+                eval_before_cp: Some(15),
+                eval_before_mate: None,
+                eval_after_cp: Some(30),
+                eval_after_mate: None,
+                best_move_uci: "c7c5".to_string(),
+                classification: MoveClassification::Inaccuracy,
+                eval_loss_cp: 55,
+                phase: GamePhase::Opening,
+                clock_seconds: Some(298.0),
+                time_spent: Some(2.0),
+            },
+        ];
+        insert_analyzed_moves(&conn, &moves).unwrap();
+
+        let loaded = get_analyzed_moves_for_game(&conn, "g1").unwrap();
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].san, "e4");
+        assert_eq!(loaded[0].classification, MoveClassification::Best);
+        assert_eq!(loaded[0].phase, GamePhase::Opening);
+        assert_eq!(loaded[1].san, "e5");
+        assert_eq!(loaded[1].classification, MoveClassification::Inaccuracy);
+        assert_eq!(loaded[1].eval_loss_cp, 55);
+    }
+
+    #[test]
+    fn get_analyzed_moves_empty_for_unanalyzed() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+        let moves = get_analyzed_moves_for_game(&conn, "g1").unwrap();
+        assert!(moves.is_empty());
     }
 
     #[test]
