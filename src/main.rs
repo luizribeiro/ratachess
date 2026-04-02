@@ -122,27 +122,27 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
     let completed_ref = &completed;
     let start_ref = &start;
 
-    std::thread::scope(|s| {
-        let mut handles = Vec::new();
+    let (tx, rx) = std::sync::mpsc::channel::<AnalysisResult>();
 
+    std::thread::scope(|s| {
         for chunk in chunks {
             if chunk.is_empty() {
                 continue;
             }
             let sf_path = stockfish_path.clone();
-            let handle = s.spawn(move || {
+            let tx = tx.clone();
+            s.spawn(move || {
                 let mut engine = engine::Engine::new(&sf_path).expect("failed to start Stockfish");
-                let mut results = Vec::new();
 
                 for game in &chunk {
                     let parsed_moves = pgn::parse_pgn(&game.pgn);
-                    if parsed_moves.is_empty() {
-                        results.push(AnalysisResult {
+                    let result = if parsed_moves.is_empty() {
+                        AnalysisResult {
                             uuid: game.uuid.clone(),
                             analyzed_moves: Vec::new(),
                             user_move_count: 0,
                             user_blunders: 0,
-                        });
+                        }
                     } else {
                         match analysis::analyze_game(&mut engine, &parsed_moves, &game.uuid, game.user_color, depth) {
                             Ok(analyzed_moves) => {
@@ -153,18 +153,21 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
                                     .filter(|m| m.color == game.user_color)
                                     .count();
 
-                                results.push(AnalysisResult {
+                                AnalysisResult {
                                     uuid: game.uuid.clone(),
                                     analyzed_moves,
                                     user_move_count,
                                     user_blunders,
-                                });
+                                }
                             }
                             Err(e) => {
                                 eprintln!("ERROR analyzing {}: {e}", game.url);
+                                continue;
                             }
                         }
-                    }
+                    };
+
+                    let _ = tx.send(result);
 
                     let done = completed_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
                     let elapsed = start_ref.elapsed().as_secs_f64();
@@ -179,38 +182,36 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
                 }
 
                 engine.quit();
-                results
             });
-            handles.push(handle);
         }
 
-        let all_results: Vec<AnalysisResult> = handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("worker thread panicked"))
-            .collect();
+        drop(tx);
+
+        let mut total_games = 0usize;
+        let mut total_moves = 0usize;
+        let mut total_blunders = 0usize;
+
+        for result in rx {
+            if !result.analyzed_moves.is_empty() {
+                db::insert_analyzed_moves(&conn, &result.analyzed_moves).unwrap();
+            }
+            db::mark_game_analyzed(&conn, &result.uuid).unwrap();
+
+            total_games += 1;
+            total_moves += result.user_move_count;
+            total_blunders += result.user_blunders;
+        }
 
         eprintln!();
 
-        for result in &all_results {
-            if result.analyzed_moves.is_empty() && result.user_move_count == 0 {
-                db::mark_game_analyzed(&conn, &result.uuid).unwrap();
-                continue;
-            }
-
-            db::insert_analyzed_moves(&conn, &result.analyzed_moves).unwrap();
-            db::mark_game_analyzed(&conn, &result.uuid).unwrap();
-        }
-
         let elapsed = start.elapsed();
-        let total_blunders: usize = all_results.iter().map(|r| r.user_blunders).sum();
-        let total_moves: usize = all_results.iter().map(|r| r.user_move_count).sum();
         println!(
             "Done! {} games, {} moves analyzed, {} blunders found in {:.0}s ({:.1} games/min)",
-            all_results.len(),
+            total_games,
             total_moves,
             total_blunders,
             elapsed.as_secs_f64(),
-            all_results.len() as f64 / elapsed.as_secs_f64() * 60.0,
+            total_games as f64 / elapsed.as_secs_f64() * 60.0,
         );
     });
 }
