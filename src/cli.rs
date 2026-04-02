@@ -14,12 +14,14 @@ pub enum Command {
         username: String,
     },
     Analyze {
-        #[arg(long, default_value_t = 18)]
+        #[arg(long, default_value_t = 12)]
         depth: u8,
         #[arg(long)]
         limit: Option<usize>,
         #[arg(long)]
         time_class: Option<String>,
+        #[arg(long, default_value_t = 4)]
+        workers: usize,
     },
     Report {
         #[command(subcommand)]

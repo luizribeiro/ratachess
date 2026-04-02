@@ -29,6 +29,8 @@ impl Engine {
         let mut engine = Self { child, stdin, reader };
         engine.send("uci")?;
         engine.wait_for("uciok")?;
+        engine.send("setoption name Threads value 1")?;
+        engine.send("setoption name Hash value 16")?;
         engine.send("isready")?;
         engine.wait_for("readyok")?;
         Ok(engine)
