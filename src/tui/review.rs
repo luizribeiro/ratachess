@@ -204,21 +204,26 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         ChessColor::White => ChessColor::Black,
         ChessColor::Black => ChessColor::White,
     };
-    let name_left = format!(" You ({})", game.user_rating);
-    let name_right = format!("Opp ({}) ", game.opponent_rating);
-    let left_len = 1 + 3 + name_left.len();
-    let right_len = name_right.len() + 3 + 1;
-    let name_gap = (rows[0].width as usize).saturating_sub(left_len + right_len);
-    let names_line = Line::from(vec![
-        Span::raw(" "),
+
+    let icon_gap = (rows[0].width as usize).saturating_sub(2 + 3 + 3 + 2);
+    let icons_line = Line::from(vec![
+        Span::raw("  "),
         king_span(game.user_color),
+        Span::raw(" ".repeat(icon_gap)),
+        king_span(opp_color),
+        Span::raw("  "),
+    ]);
+    frame.render_widget(Paragraph::new(icons_line), rows[0]);
+
+    let name_left = format!("  You ({})", game.user_rating);
+    let name_right = format!("Opp ({})  ", game.opponent_rating);
+    let name_gap = (rows[1].width as usize).saturating_sub(name_left.len() + name_right.len());
+    let names_line = Line::from(vec![
         Span::styled(name_left, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(name_gap)),
         Span::styled(name_right, Style::default().fg(Color::DarkGray)),
-        king_span(opp_color),
-        Span::raw(" "),
     ]);
-    frame.render_widget(Paragraph::new(names_line), rows[0]);
+    frame.render_widget(Paragraph::new(names_line), rows[1]);
 
     let (w_clock, b_clock) = current_clocks(state);
     let (user_clock, opp_clock) = match game.user_color {
@@ -227,13 +232,13 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     };
     let left = format!("  {}", widgets::format_clock(user_clock));
     let right = format!("{}  ", widgets::format_clock(opp_clock));
-    let gap = (rows[1].width as usize).saturating_sub(left.len() + right.len());
+    let gap = (rows[2].width as usize).saturating_sub(left.len() + right.len());
     let clock_line = Line::from(vec![
         Span::styled(left, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(gap)),
         Span::styled(right, Style::default().fg(Color::DarkGray)),
     ]);
-    frame.render_widget(Paragraph::new(clock_line), rows[1]);
+    frame.render_widget(Paragraph::new(clock_line), rows[2]);
 
     let fen = current_fen(state);
     let (w_caps, b_caps) = captured_pieces(&fen);
@@ -252,14 +257,14 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     } else {
         format!("{}  ", format_captures(opp_caps))
     };
-    let cap_gap = (rows[2].width as usize)
+    let cap_gap = (rows[3].width as usize)
         .saturating_sub(left_caps.chars().count() + right_caps.chars().count());
     let captures_line = Line::from(vec![
         Span::styled(left_caps, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(cap_gap)),
         Span::styled(right_caps, Style::default().fg(Color::DarkGray)),
     ]);
-    frame.render_widget(Paragraph::new(captures_line), rows[2]);
+    frame.render_widget(Paragraph::new(captures_line), rows[3]);
 
     let (norm_cp, norm_mate) = current_normalized_eval(state);
     widgets::draw_eval_bar(frame, rows[4], norm_cp, norm_mate);
