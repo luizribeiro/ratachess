@@ -24,7 +24,17 @@ pub fn run(db_path: &str) -> ! {
     }
 }
 
+fn install_panic_hook() {
+    let original_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic_info| {
+        ratatui::restore();
+        original_hook(panic_info);
+    }));
+}
+
 fn run_inner(db_path: &str) -> io::Result<()> {
+    install_panic_hook();
+
     let conn = crate::db::open(db_path)
         .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
 

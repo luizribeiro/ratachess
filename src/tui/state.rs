@@ -72,15 +72,9 @@ impl App {
         let tc = self.games_state.filter_time_class.as_ref().map(|t| t.as_str());
         let result = self.games_state.filter_result.as_ref().map(|r| r.as_str());
 
-        let mut games = db::get_all_games(&self.conn, tc, result).unwrap_or_default();
-
-        if self.games_state.filter_analyzed_only {
-            games.retain(|g| {
-                db::get_analyzed_moves_for_game(&self.conn, &g.uuid)
-                    .map(|m| !m.is_empty())
-                    .unwrap_or(false)
-            });
-        }
+        let games = db::get_all_games_filtered(
+            &self.conn, tc, result, self.games_state.filter_analyzed_only,
+        ).unwrap_or_default();
 
         self.games_state.games = games;
         if self.games_state.games.is_empty() {

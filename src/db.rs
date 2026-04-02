@@ -251,6 +251,15 @@ pub fn get_all_games(
     time_class: Option<&str>,
     result: Option<&str>,
 ) -> rusqlite::Result<Vec<Game>> {
+    get_all_games_filtered(conn, time_class, result, false)
+}
+
+pub fn get_all_games_filtered(
+    conn: &Connection,
+    time_class: Option<&str>,
+    result: Option<&str>,
+    analyzed_only: bool,
+) -> rusqlite::Result<Vec<Game>> {
     let mut conditions = Vec::new();
     let mut param_values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
 
@@ -261,6 +270,9 @@ pub fn get_all_games(
     if let Some(r) = result {
         param_values.push(Box::new(r.to_string()));
         conditions.push(format!("user_result = ?{}", param_values.len()));
+    }
+    if analyzed_only {
+        conditions.push("analyzed = 1".to_string());
     }
 
     let where_clause = if conditions.is_empty() {
@@ -883,6 +895,21 @@ mod tests {
         let games = get_all_games(&conn, None, Some("loss")).unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].uuid, "g2");
+    }
+
+    #[test]
+    fn get_all_games_filtered_analyzed_only() {
+        let conn = test_db();
+        upsert_game(&conn, &sample_game("g1")).unwrap();
+        upsert_game(&conn, &sample_game("g2")).unwrap();
+        mark_game_analyzed(&conn, "g1").unwrap();
+
+        let all = get_all_games_filtered(&conn, None, None, false).unwrap();
+        assert_eq!(all.len(), 2);
+
+        let analyzed = get_all_games_filtered(&conn, None, None, true).unwrap();
+        assert_eq!(analyzed.len(), 1);
+        assert_eq!(analyzed[0].uuid, "g1");
     }
 
     #[test]
