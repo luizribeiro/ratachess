@@ -9,7 +9,7 @@ use ratatui::{
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
-use crate::models::{Color as ChessColor, MoveClassification};
+use crate::models::{AnalyzedMove, Color as ChessColor, MoveClassification};
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -145,12 +145,26 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(inner);
+    let rows = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Min(1),
+    ])
+    .split(inner);
+
+    let (w_clock, b_clock) = current_clocks(state);
+    let clock_line = Line::from(vec![
+        Span::styled("  W ", Style::default().fg(Color::DarkGray)),
+        Span::raw(widgets::format_clock(w_clock)),
+        Span::styled("    B ", Style::default().fg(Color::DarkGray)),
+        Span::raw(widgets::format_clock(b_clock)),
+    ]);
+    frame.render_widget(Paragraph::new(clock_line), rows[0]);
 
     let (norm_cp, norm_mate) = current_normalized_eval(state);
-    widgets::draw_eval_bar(frame, rows[0], norm_cp, norm_mate);
+    widgets::draw_eval_bar(frame, rows[1], norm_cp, norm_mate);
 
-    let content_area = rows[1];
+    let content_area = rows[2];
 
     if state.current_half_move == 0 {
         let msg = Paragraph::new("  Starting position\n\n  Use ←/→ to step through moves")
@@ -163,25 +177,28 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         return;
     };
 
-    let analyzed = state
-        .analyzed_moves
-        .iter()
-        .find(|am| am.move_number == pm.move_number && am.color == pm.color);
+    let analyzed = find_analyzed_move(state, pm.move_number, pm.color);
 
     let mut lines: Vec<Line> = Vec::new();
     lines.push(Line::raw(""));
 
+    let time_spent_suffix = analyzed
+        .and_then(|am| am.time_spent)
+        .map(|s| format!(" ({:.1}s)", s))
+        .unwrap_or_default();
+
     lines.push(Line::from(vec![
         Span::styled("  Move:  ", Style::default().fg(Color::DarkGray)),
         Span::raw(format!(
-            "{}. {}{}",
+            "{}. {}{}{}",
             pm.move_number,
             if pm.color == ChessColor::Black {
                 "..."
             } else {
                 ""
             },
-            pm.san
+            pm.san,
+            time_spent_suffix,
         )),
     ]));
 
@@ -207,16 +224,6 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
             Span::styled("  Phase: ", Style::default().fg(Color::DarkGray)),
             Span::raw(am.phase.as_str().to_string()),
         ]));
-
-        lines.push(Line::from(vec![
-            Span::styled("  Clock: ", Style::default().fg(Color::DarkGray)),
-            Span::raw(widgets::format_clock(am.clock_seconds)),
-        ]));
-
-        lines.push(Line::from(vec![
-            Span::styled("  Spent: ", Style::default().fg(Color::DarkGray)),
-            Span::raw(widgets::format_time_spent(am.time_spent)),
-        ]));
     } else {
         lines.push(Line::from(Span::styled(
             "  No analysis data",
@@ -233,10 +240,7 @@ fn current_normalized_eval(state: &GameReviewState) -> (Option<i32>, Option<i32>
         return (Some(0), None);
     }
     let pm = &state.parsed_moves[state.current_half_move - 1];
-    state
-        .analyzed_moves
-        .iter()
-        .find(|am| am.move_number == pm.move_number && am.color == pm.color)
+    find_analyzed_move(state, pm.move_number, pm.color)
         .map(|am| widgets::normalize_display_eval(am.eval_after_cp, am.eval_after_mate, am.color))
         .unwrap_or((None, None))
 }
@@ -277,16 +281,23 @@ fn current_fen(state: &GameReviewState) -> String {
         .clone()
 }
 
+fn find_analyzed_move(
+    state: &GameReviewState,
+    move_number: i32,
+    color: ChessColor,
+) -> Option<&AnalyzedMove> {
+    state
+        .analyzed_moves
+        .iter()
+        .find(|am| am.move_number == move_number && am.color == color)
+}
+
 fn find_classification(
     state: &GameReviewState,
     move_number: i32,
     color: ChessColor,
 ) -> Option<MoveClassification> {
-    state
-        .analyzed_moves
-        .iter()
-        .find(|am| am.move_number == move_number && am.color == color)
-        .map(|am| am.classification)
+    find_analyzed_move(state, move_number, color).map(|am| am.classification)
 }
 
 fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
@@ -303,6 +314,21 @@ fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
         ) => base.fg(widgets::classification_color(c)),
         _ => base,
     }
+}
+
+fn current_clocks(state: &GameReviewState) -> (Option<f64>, Option<f64>) {
+    let mut white_clock = None;
+    let mut black_clock = None;
+    for i in 0..state.current_half_move {
+        let pm = &state.parsed_moves[i];
+        if let Some(am) = find_analyzed_move(state, pm.move_number, pm.color) {
+            match am.color {
+                ChessColor::White => white_clock = am.clock_seconds,
+                ChessColor::Black => black_clock = am.clock_seconds,
+            }
+        }
+    }
+    (white_clock, black_clock)
 }
 
 fn current_move_line(state: &GameReviewState) -> usize {

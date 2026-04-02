@@ -49,13 +49,6 @@ pub fn format_clock(seconds: Option<f64>) -> String {
     }
 }
 
-pub fn format_time_spent(seconds: Option<f64>) -> String {
-    match seconds {
-        Some(s) => format!("{s:.1}s"),
-        None => "-".to_string(),
-    }
-}
-
 pub fn draw_eval_bar(frame: &mut Frame, area: Rect, cp: Option<i32>, mate: Option<i32>) {
     let ratio = eval_to_ratio(cp, mate);
     let label = format_eval(cp, mate);
@@ -119,12 +112,6 @@ mod tests {
         assert_eq!(format_clock(Some(299.3)), "4:59");
         assert_eq!(format_clock(Some(5.0)), "0:05");
         assert_eq!(format_clock(None), "-");
-    }
-
-    #[test]
-    fn format_time_spent_display() {
-        assert_eq!(format_time_spent(Some(4.3)), "4.3s");
-        assert_eq!(format_time_spent(None), "-");
     }
 
     #[test]
