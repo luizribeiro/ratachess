@@ -153,13 +153,33 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     .split(inner);
 
     let game = &state.game;
-    let name_left = format!("  You ({})", game.user_rating);
-    let name_right = format!("Opp ({})  ", game.opponent_rating);
-    let name_gap = (rows[0].width as usize).saturating_sub(name_left.len() + name_right.len());
+    let white_king = Span::styled(
+        " ♚ ",
+        Style::default()
+            .fg(Color::Rgb(255, 255, 220))
+            .bg(board::DARK_SQUARE)
+            .add_modifier(Modifier::BOLD),
+    );
+    let black_king = Span::styled(
+        " ♚ ",
+        Style::default()
+            .fg(Color::Rgb(30, 30, 30))
+            .bg(board::LIGHT_SQUARE)
+            .add_modifier(Modifier::BOLD),
+    );
+    let name_left = format!(" You ({})", game.user_rating);
+    let name_right = format!("Opp ({}) ", game.opponent_rating);
+    let left_len = 1 + 3 + name_left.len();
+    let right_len = name_right.len() + 3 + 1;
+    let name_gap = (rows[0].width as usize).saturating_sub(left_len + right_len);
     let names_line = Line::from(vec![
+        Span::raw(" "),
+        white_king,
         Span::styled(name_left, Style::default().fg(Color::DarkGray)),
         Span::raw(" ".repeat(name_gap)),
         Span::styled(name_right, Style::default().fg(Color::DarkGray)),
+        black_king,
+        Span::raw(" "),
     ]);
     frame.render_widget(Paragraph::new(names_line), rows[0]);
 

@@ -26,8 +26,8 @@ pub fn piece_to_symbol(piece: char) -> &'static str {
         .unwrap_or(" ")
 }
 
-const LIGHT_SQUARE: Color = Color::Rgb(181, 136, 99);
-const DARK_SQUARE: Color = Color::Rgb(240, 217, 181);
+pub const LIGHT_SQUARE: Color = Color::Rgb(181, 136, 99);
+pub const DARK_SQUARE: Color = Color::Rgb(240, 217, 181);
 const HIGHLIGHT_LIGHT: Color = Color::Rgb(205, 210, 106);
 const HIGHLIGHT_DARK: Color = Color::Rgb(170, 162, 58);
 
