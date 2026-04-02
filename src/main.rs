@@ -20,7 +20,10 @@ fn main() {
     let cli = Cli::parse();
 
     match cli.command {
-        Command::Fetch { username } => cmd_fetch(&username),
+        Command::Fetch {
+            username,
+            lichess_username,
+        } => cmd_fetch(username.as_deref(), lichess_username.as_deref()),
         Command::Analyze {
             depth,
             limit,
@@ -34,9 +37,21 @@ fn main() {
     }
 }
 
-fn cmd_fetch(username: &str) {
+fn cmd_fetch(username: Option<&str>, lichess_username: Option<&str>) {
+    if username.is_none() && lichess_username.is_none() {
+        eprintln!("Error: provide at least --username or --lichess-username");
+        std::process::exit(1);
+    }
+
     let conn = db::open(DB_PATH).expect("failed to open database");
-    let total = providers::chesscom::fetch_games(username, &conn).expect("fetch failed");
+    let mut total = 0;
+
+    if let Some(u) = username {
+        total += providers::chesscom::fetch_games(u, &conn).expect("chess.com fetch failed");
+    }
+    if let Some(u) = lichess_username {
+        total += providers::lichess::fetch_games(u, &conn).expect("lichess fetch failed");
+    }
 
     println!("\nDone! {total} games stored.");
     let stats = db::get_stats(&conn).unwrap();

@@ -42,7 +42,7 @@ struct ChessComClient {
 impl ChessComClient {
     fn new() -> Self {
         let client = reqwest::blocking::Client::builder()
-            .user_agent("chess-trainer/0.1 (github.com/l0033z)")
+            .user_agent(super::USER_AGENT)
             .build()
             .expect("failed to build HTTP client");
         Self { client }

@@ -102,6 +102,17 @@ pub fn unmark_month_fetched(conn: &Connection, year: i32, month: i32) -> rusqlit
     Ok(())
 }
 
+pub(crate) fn latest_game_time(
+    conn: &Connection,
+    url_prefix: &str,
+) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT MAX(end_time) FROM games WHERE url LIKE ?1",
+        params![format!("{url_prefix}%")],
+        |row| row.get(0),
+    )
+}
+
 pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO games (uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail)
@@ -1116,5 +1127,34 @@ mod tests {
         let stats = get_stats(&conn).unwrap();
         assert_eq!(stats.total_games, 2);
         assert_eq!(stats.games_by_time_class.len(), 2);
+    }
+
+    #[test]
+    fn latest_game_time_returns_max() {
+        let conn = test_db();
+        let mut g1 = sample_game("li-1");
+        g1.url = "https://lichess.org/abc123".to_string();
+        g1.end_time = 1700000000;
+        upsert_game(&conn, &g1).unwrap();
+
+        let mut g2 = sample_game("li-2");
+        g2.url = "https://lichess.org/def456".to_string();
+        g2.end_time = 1700005000;
+        upsert_game(&conn, &g2).unwrap();
+
+        let mut g3 = sample_game("cc-1");
+        g3.url = "https://www.chess.com/game/live/xyz".to_string();
+        g3.end_time = 1800000000;
+        upsert_game(&conn, &g3).unwrap();
+
+        let result = latest_game_time(&conn, "https://lichess.org/").unwrap();
+        assert_eq!(result, Some(1700005000));
+    }
+
+    #[test]
+    fn latest_game_time_returns_none_when_empty() {
+        let conn = test_db();
+        let result = latest_game_time(&conn, "https://lichess.org/").unwrap();
+        assert_eq!(result, None);
     }
 }

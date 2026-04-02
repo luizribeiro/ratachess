@@ -9,7 +9,7 @@ fn default_workers() -> usize {
 #[derive(Parser)]
 #[command(
     name = "chess-trainer",
-    about = "Analyze your chess.com games to find weaknesses"
+    about = "Analyze your Chess.com and Lichess games to find weaknesses"
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -20,7 +20,9 @@ pub struct Cli {
 pub enum Command {
     Fetch {
         #[arg(long)]
-        username: String,
+        username: Option<String>,
+        #[arg(long)]
+        lichess_username: Option<String>,
     },
     Analyze {
         #[arg(long, default_value_t = 12)]
