@@ -122,11 +122,6 @@ fn draw_games_table(frame: &mut Frame, area: Rect, app: &mut App) {
                 .opening_name
                 .as_deref()
                 .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
-            let opening_truncated = if opening.len() > 20 {
-                format!("{}...", &opening[..17])
-            } else {
-                opening.to_string()
-            };
 
             let result_style = match game.user_result {
                 GameResult::Win => Style::default().fg(Color::Green),
@@ -144,7 +139,7 @@ fn draw_games_table(frame: &mut Frame, area: Rect, app: &mut App) {
                 Cell::from(format!("{:>3}", i + 1)),
                 Cell::from(date),
                 Cell::from(game.time_class.as_str().to_string()),
-                Cell::from(opening_truncated),
+                Cell::from(opening),
                 Cell::from(format!("{}", game.user_rating)),
                 Cell::from(format!("{}", game.opponent_rating)),
                 Cell::from(Span::styled(result_char, result_style)),
