@@ -7,7 +7,8 @@
 
   env.STOCKFISH_PATH = "${pkgs.stockfish}/bin/stockfish";
 
-  scripts.ratachess.exec = ''cargo run --quiet -- "$@"'';
+  scripts.ratachess.exec = ''cargo run --quiet --bin ratachess -- "$@"'';
+  scripts.rts.exec = ''cargo run --quiet --bin rts -- "$@"'';
 
   languages.rust = {
     enable = true;
