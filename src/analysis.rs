@@ -30,8 +30,12 @@ pub fn analyze_game(
         let eb = eval_cache.get(&pm.fen_before).unwrap();
         let ea = eval_cache.get(&pm.fen_after).unwrap();
 
+        let other_color = match pm.color {
+            Color::White => Color::Black,
+            Color::Black => Color::White,
+        };
         let norm_before = normalize_eval(&eb.cp, &eb.mate, pm.color);
-        let norm_after = normalize_eval(&ea.cp, &ea.mate, pm.color);
+        let norm_after = normalize_eval(&ea.cp, &ea.mate, other_color);
         let loss = (norm_before - norm_after).max(0);
 
         let time_spent = match (prev_clock, pm.clock_seconds) {
@@ -119,6 +123,28 @@ mod tests {
     #[test]
     fn normalize_eval_none() {
         assert_eq!(normalize_eval(&None, &None, Color::White), 0);
+    }
+
+    #[test]
+    fn eval_loss_zero_when_position_unchanged() {
+        let before_cp = Some(30);
+        let after_cp = Some(-30);
+
+        let norm_before = normalize_eval(&before_cp, &None, Color::White);
+        let norm_after = normalize_eval(&after_cp, &None, Color::Black);
+        let loss = (norm_before - norm_after).max(0);
+        assert_eq!(loss, 0);
+    }
+
+    #[test]
+    fn eval_loss_positive_when_blunder() {
+        let before_cp = Some(30);
+        let after_cp = Some(200);
+
+        let norm_before = normalize_eval(&before_cp, &None, Color::White);
+        let norm_after = normalize_eval(&after_cp, &None, Color::Black);
+        let loss = (norm_before - norm_after).max(0);
+        assert_eq!(loss, 230);
     }
 
     #[test]
