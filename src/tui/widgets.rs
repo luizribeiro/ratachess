@@ -21,9 +21,8 @@ pub fn classification_color(cls: MoveClassification) -> Color {
 
 pub fn classification_annotation(cls: MoveClassification) -> &'static str {
     match cls {
-        MoveClassification::Inaccuracy => "?!",
         MoveClassification::Mistake => "?",
-        MoveClassification::Blunder => "??",
+        MoveClassification::Blunder => "?!",
         _ => "",
     }
 }
@@ -166,11 +165,13 @@ mod tests {
     #[test]
     fn classification_annotations() {
         assert_eq!(classification_annotation(MoveClassification::Best), "");
+        assert_eq!(classification_annotation(MoveClassification::Excellent), "");
+        assert_eq!(classification_annotation(MoveClassification::Good), "");
         assert_eq!(
             classification_annotation(MoveClassification::Inaccuracy),
-            "?!"
+            ""
         );
         assert_eq!(classification_annotation(MoveClassification::Mistake), "?");
-        assert_eq!(classification_annotation(MoveClassification::Blunder), "??");
+        assert_eq!(classification_annotation(MoveClassification::Blunder), "?!");
     }
 }

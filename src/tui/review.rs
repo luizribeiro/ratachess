@@ -9,7 +9,7 @@ use ratatui::{
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
-use crate::models::Color as ChessColor;
+use crate::models::{Color as ChessColor, MoveClassification};
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -95,18 +95,20 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         if pm.color == ChessColor::White {
             let half_move_idx = i + 1;
-            let annotation = find_annotation(state, pm.move_number, pm.color);
+            let cls = find_classification(state, pm.move_number, pm.color);
+            let annotation = cls.map(widgets::classification_annotation).unwrap_or("");
             let is_current = state.current_half_move == half_move_idx;
-            let style = move_style(is_current, annotation);
+            let style = move_style(is_current, cls);
             spans.push(Span::styled(format!("{}{:<8}", pm.san, annotation), style));
             i += 1;
 
             if i < state.parsed_moves.len() && state.parsed_moves[i].move_number == move_num {
                 let pm2 = &state.parsed_moves[i];
                 let half_move_idx2 = i + 1;
-                let annotation2 = find_annotation(state, pm2.move_number, pm2.color);
+                let cls2 = find_classification(state, pm2.move_number, pm2.color);
+                let annotation2 = cls2.map(widgets::classification_annotation).unwrap_or("");
                 let is_current2 = state.current_half_move == half_move_idx2;
-                let style2 = move_style(is_current2, annotation2);
+                let style2 = move_style(is_current2, cls2);
                 spans.push(Span::styled(format!("{}{}", pm2.san, annotation2), style2));
                 i += 1;
             }
@@ -116,9 +118,10 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
                 Style::default().fg(Color::DarkGray),
             ));
             let half_move_idx = i + 1;
-            let annotation = find_annotation(state, pm.move_number, pm.color);
+            let cls = find_classification(state, pm.move_number, pm.color);
+            let annotation = cls.map(widgets::classification_annotation).unwrap_or("");
             let is_current = state.current_half_move == half_move_idx;
-            let style = move_style(is_current, annotation);
+            let style = move_style(is_current, cls);
             spans.push(Span::styled(format!("{}{}", pm.san, annotation), style));
             i += 1;
         }
@@ -286,25 +289,31 @@ fn current_fen(state: &GameReviewState) -> String {
         .clone()
 }
 
-fn find_annotation(state: &GameReviewState, move_number: i32, color: ChessColor) -> &'static str {
+fn find_classification(
+    state: &GameReviewState,
+    move_number: i32,
+    color: ChessColor,
+) -> Option<MoveClassification> {
     state
         .analyzed_moves
         .iter()
         .find(|am| am.move_number == move_number && am.color == color)
-        .map(|am| widgets::classification_annotation(am.classification))
-        .unwrap_or("")
+        .map(|am| am.classification)
 }
 
-fn move_style(is_current: bool, annotation: &str) -> Style {
+fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
     let base = if is_current {
         Style::default().add_modifier(Modifier::REVERSED)
     } else {
         Style::default()
     };
-    if !annotation.is_empty() {
-        base.fg(Color::Red)
-    } else {
-        base
+    match cls {
+        Some(
+            c @ (MoveClassification::Inaccuracy
+            | MoveClassification::Mistake
+            | MoveClassification::Blunder),
+        ) => base.fg(widgets::classification_color(c)),
+        _ => base,
     }
 }
 
