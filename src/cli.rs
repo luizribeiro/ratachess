@@ -1,5 +1,11 @@
 use clap::{Args, Parser, Subcommand};
 
+fn default_workers() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+}
+
 #[derive(Parser)]
 #[command(name = "chess-trainer", about = "Analyze your chess.com games to find weaknesses")]
 pub struct Cli {
@@ -20,7 +26,7 @@ pub enum Command {
         limit: Option<usize>,
         #[arg(long)]
         time_class: Option<String>,
-        #[arg(long, default_value_t = 4)]
+        #[arg(long, default_value_t = default_workers())]
         workers: usize,
     },
     Report {
@@ -43,4 +49,14 @@ pub enum ReportKind {
     Time(ReportFilter),
     Rating(ReportFilter),
     Summary(ReportFilter),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_workers_is_at_least_one() {
+        assert!(default_workers() >= 1);
+    }
 }
