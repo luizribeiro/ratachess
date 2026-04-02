@@ -1,43 +1,46 @@
+use chrono::Datelike;
+use rusqlite::Connection;
 use serde::Deserialize;
 
 use crate::models::{Color, Game, GameResult, ResultDetail, TimeClass};
+use crate::{db, opening, pgn};
 
 #[derive(Debug, Deserialize)]
-pub struct ArchiveList {
-    pub archives: Vec<String>,
+struct ArchiveList {
+    archives: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
-pub struct GamesResponse {
-    pub games: Vec<RawGame>,
+struct GamesResponse {
+    games: Vec<RawGame>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct RawGame {
-    pub url: String,
-    pub pgn: Option<String>,
-    pub time_control: Option<String>,
-    pub time_class: Option<String>,
-    pub end_time: Option<i64>,
-    pub white: PlayerInfo,
-    pub black: PlayerInfo,
+struct RawGame {
+    url: String,
+    pgn: Option<String>,
+    time_control: Option<String>,
+    time_class: Option<String>,
+    end_time: Option<i64>,
+    white: PlayerInfo,
+    black: PlayerInfo,
     #[serde(default)]
-    pub uuid: Option<String>,
+    uuid: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct PlayerInfo {
-    pub username: String,
-    pub rating: Option<i32>,
-    pub result: Option<String>,
+struct PlayerInfo {
+    username: String,
+    rating: Option<i32>,
+    result: Option<String>,
 }
 
-pub struct ChessComClient {
+struct ChessComClient {
     client: reqwest::blocking::Client,
 }
 
 impl ChessComClient {
-    pub fn new() -> Self {
+    fn new() -> Self {
         let client = reqwest::blocking::Client::builder()
             .user_agent("chess-trainer/0.1 (github.com/l0033z)")
             .build()
@@ -45,7 +48,7 @@ impl ChessComClient {
         Self { client }
     }
 
-    pub fn get_archives(&self, username: &str) -> Result<Vec<String>, String> {
+    fn get_archives(&self, username: &str) -> Result<Vec<String>, String> {
         let url = format!("https://api.chess.com/pub/player/{username}/games/archives");
         let resp = self
             .client
@@ -61,7 +64,7 @@ impl ChessComClient {
         Ok(list.archives)
     }
 
-    pub fn get_monthly_games(&self, archive_url: &str) -> Result<Vec<RawGame>, String> {
+    fn get_monthly_games(&self, archive_url: &str) -> Result<Vec<RawGame>, String> {
         let resp = self
             .client
             .get(archive_url)
@@ -77,7 +80,59 @@ impl ChessComClient {
     }
 }
 
-pub fn parse_archive_url(url: &str) -> Option<(i32, i32)> {
+pub fn fetch_games(username: &str, conn: &Connection) -> Result<usize, String> {
+    let client = ChessComClient::new();
+
+    println!("Fetching archives for {username}...");
+    let archives = client.get_archives(username)?;
+    println!("Found {} monthly archives", archives.len());
+
+    let now = chrono::Utc::now();
+    let current_year = now.year();
+    let current_month = now.month() as i32;
+
+    let mut total_new = 0;
+    for archive_url in &archives {
+        let Some((year, month)) = parse_archive_url(archive_url) else {
+            eprintln!("Skipping unparseable archive URL: {archive_url}");
+            continue;
+        };
+
+        let is_current_month = year == current_year && month == current_month;
+
+        if !is_current_month && db::is_month_fetched(conn, year, month).unwrap_or(false) {
+            continue;
+        }
+
+        print!("  {year}/{month:02}...");
+        match client.get_monthly_games(archive_url) {
+            Ok(raw_games) => {
+                let mut month_new = 0;
+                for raw in &raw_games {
+                    if let Some(game) = convert_raw_game(raw, username) {
+                        db::upsert_game(conn, &game)
+                            .map_err(|e| format!("db write failed: {e}"))?;
+                        month_new += 1;
+                    }
+                }
+                println!(" {month_new} games");
+                total_new += month_new;
+
+                if !is_current_month {
+                    db::mark_month_fetched(conn, year, month)
+                        .map_err(|e| format!("db mark failed: {e}"))?;
+                }
+            }
+            Err(e) => {
+                println!(" ERROR: {e}");
+            }
+        }
+    }
+
+    Ok(total_new)
+}
+
+fn parse_archive_url(url: &str) -> Option<(i32, i32)> {
     let parts: Vec<&str> = url.trim_end_matches('/').rsplit('/').collect();
     if parts.len() < 2 {
         return None;
@@ -87,11 +142,11 @@ pub fn parse_archive_url(url: &str) -> Option<(i32, i32)> {
     Some((year, month))
 }
 
-pub fn extract_uuid_from_url(url: &str) -> String {
+fn extract_uuid_from_url(url: &str) -> String {
     url.rsplit('/').next().unwrap_or(url).to_string()
 }
 
-pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
+fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
     let pgn = raw.pgn.as_ref()?;
     let time_class_str = raw.time_class.as_ref()?;
     let time_class = TimeClass::from_str_opt(time_class_str)?;
@@ -124,8 +179,8 @@ pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
         _ => GameResult::Loss,
     };
 
-    let parsed = crate::pgn::parse_pgn(pgn);
-    let (eco_code, opening_name) = match crate::opening::classify(&parsed) {
+    let parsed = pgn::parse_pgn(pgn);
+    let (eco_code, opening_name) = match opening::classify(&parsed) {
         Some((eco, name)) => (Some(eco), Some(name)),
         None => (None, None),
     };
@@ -259,6 +314,32 @@ mod tests {
     }
 
     #[test]
+    fn convert_raw_game_draw() {
+        let raw = RawGame {
+            url: "https://www.chess.com/game/live/draw1".to_string(),
+            pgn: Some("1. e4 e5 *".to_string()),
+            time_control: Some("600".to_string()),
+            time_class: Some("rapid".to_string()),
+            end_time: Some(1700000000),
+            white: PlayerInfo {
+                username: "l0033z".to_string(),
+                rating: Some(500),
+                result: Some("agreed".to_string()),
+            },
+            black: PlayerInfo {
+                username: "opponent".to_string(),
+                rating: Some(510),
+                result: Some("agreed".to_string()),
+            },
+            uuid: Some("draw-uuid".to_string()),
+        };
+
+        let game = convert_raw_game(&raw, "l0033z").unwrap();
+        assert_eq!(game.user_result, GameResult::Draw);
+        assert_eq!(game.user_result_detail, Some(ResultDetail::Agreement));
+    }
+
+    #[test]
     fn convert_skips_missing_pgn() {
         let raw = RawGame {
             url: "https://www.chess.com/game/live/nopgn".to_string(),
@@ -279,13 +360,5 @@ mod tests {
             uuid: None,
         };
         assert!(convert_raw_game(&raw, "l0033z").is_none());
-    }
-
-    #[test]
-    fn opening_classified_from_moves() {
-        let parsed = crate::pgn::parse_pgn("1. e4 c5 *");
-        let (eco, name) = crate::opening::classify(&parsed).unwrap();
-        assert_eq!(eco, "B20");
-        assert_eq!(name, "Sicilian Defense");
     }
 }

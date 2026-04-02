@@ -145,4 +145,12 @@ mod tests {
         assert!(BOOK.map.len() > 3000);
         assert!(BOOK.max_half_moves > 10);
     }
+
+    #[test]
+    fn classify_from_pgn_string() {
+        let parsed = crate::pgn::parse_pgn("1. e4 c5 *");
+        let (eco, name) = classify(&parsed).unwrap();
+        assert_eq!(eco, "B20");
+        assert_eq!(name, "Sicilian Defense");
+    }
 }

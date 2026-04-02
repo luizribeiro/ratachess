@@ -1,5 +1,4 @@
 mod analysis;
-mod api;
 mod cli;
 mod db;
 mod engine;
@@ -7,11 +6,11 @@ mod models;
 mod opening;
 mod pgn;
 mod phase;
+mod providers;
 mod report;
 mod time;
 mod tui;
 
-use chrono::Datelike;
 use clap::Parser;
 use cli::{Cli, Command, ReportKind};
 
@@ -37,55 +36,9 @@ fn main() {
 
 fn cmd_fetch(username: &str) {
     let conn = db::open(DB_PATH).expect("failed to open database");
-    let client = api::ChessComClient::new();
+    let total = providers::chesscom::fetch_games(username, &conn).expect("fetch failed");
 
-    println!("Fetching archives for {username}...");
-    let archives = client
-        .get_archives(username)
-        .expect("failed to fetch archives");
-    println!("Found {} monthly archives", archives.len());
-
-    let now = chrono::Utc::now();
-    let current_year = now.year();
-    let current_month = now.month() as i32;
-
-    let mut total_new = 0;
-    for archive_url in &archives {
-        let Some((year, month)) = api::parse_archive_url(archive_url) else {
-            eprintln!("Skipping unparseable archive URL: {archive_url}");
-            continue;
-        };
-
-        let is_current_month = year == current_year && month == current_month;
-
-        if !is_current_month && db::is_month_fetched(&conn, year, month).unwrap_or(false) {
-            continue;
-        }
-
-        print!("  {year}/{month:02}...");
-        match client.get_monthly_games(archive_url) {
-            Ok(raw_games) => {
-                let mut month_new = 0;
-                for raw in &raw_games {
-                    if let Some(game) = api::convert_raw_game(raw, username) {
-                        db::upsert_game(&conn, &game).unwrap();
-                        month_new += 1;
-                    }
-                }
-                println!(" {month_new} games");
-                total_new += month_new;
-
-                if !is_current_month {
-                    db::mark_month_fetched(&conn, year, month).unwrap();
-                }
-            }
-            Err(e) => {
-                println!(" ERROR: {e}");
-            }
-        }
-    }
-
-    println!("\nDone! {total_new} games stored.");
+    println!("\nDone! {total} games stored.");
     let stats = db::get_stats(&conn).unwrap();
     println!(
         "Total in database: {} games ({} analyzed)",
