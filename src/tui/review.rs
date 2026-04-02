@@ -632,4 +632,14 @@ mod tests {
         let result = format_captures(&caps);
         assert_eq!(result, "♛♟");
     }
+
+    #[test]
+    fn captured_pieces_white_takes_one_black_knight() {
+        // Black missing g8 knight, white has all pieces
+        let fen = "rnbqkb1r/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let (w_caps, b_caps) = captured_pieces(fen);
+        assert_eq!(w_caps, vec!['n']);
+        assert!(b_caps.is_empty());
+        assert_eq!(material_diff(&w_caps, &b_caps), 3);
+    }
 }
