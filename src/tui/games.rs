@@ -89,7 +89,7 @@ fn draw_filter_bar(frame: &mut Frame, area: Rect, app: &App) {
 
 fn draw_games_table(frame: &mut Frame, area: Rect, app: &mut App) {
     if app.games_state.games.is_empty() {
-        let msg = Paragraph::new("  No games found. Use 'chess-trainer fetch' to import games.")
+        let msg = Paragraph::new("  No games found. Use 'ratachess fetch' to import games.")
             .style(Style::default().fg(Color::DarkGray));
         frame.render_widget(msg, area);
         return;

@@ -14,7 +14,7 @@ mod tui;
 use clap::Parser;
 use cli::{Cli, Command, ReportKind};
 
-const DB_PATH: &str = "chess-trainer.db";
+const DB_PATH: &str = "ratachess.db";
 
 fn main() {
     let cli = Cli::parse();

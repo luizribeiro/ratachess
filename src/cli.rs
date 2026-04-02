@@ -8,7 +8,7 @@ fn default_workers() -> usize {
 
 #[derive(Parser)]
 #[command(
-    name = "chess-trainer",
+    name = "ratachess",
     about = "Analyze your Chess.com and Lichess games to find weaknesses"
 )]
 pub struct Cli {
