@@ -1,6 +1,8 @@
 use rusqlite::{Connection, params};
 
-use crate::models::{AnalyzedMove, Color, Game, GamePhase, GameResult, MoveClassification, TimeClass};
+use crate::models::{
+    AnalyzedMove, Color, Game, GamePhase, GameResult, MoveClassification, TimeClass,
+};
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS fetched_months (
@@ -172,7 +174,10 @@ pub fn reset_analysis(conn: &Connection, time_class: Option<&str>) -> rusqlite::
 }
 
 pub fn mark_game_analyzed(conn: &Connection, uuid: &str) -> rusqlite::Result<()> {
-    conn.execute("UPDATE games SET analyzed = 1 WHERE uuid = ?1", params![uuid])?;
+    conn.execute(
+        "UPDATE games SET analyzed = 1 WHERE uuid = ?1",
+        params![uuid],
+    )?;
     Ok(())
 }
 
@@ -194,8 +199,7 @@ fn row_to_analyzed_move(row: &rusqlite::Row) -> rusqlite::Result<AnalyzedMove> {
         classification: MoveClassification::from_str_opt(&row.get::<_, String>(10)?)
             .unwrap_or(MoveClassification::Good),
         eval_loss_cp: row.get(11)?,
-        phase: GamePhase::from_str_opt(&row.get::<_, String>(12)?)
-            .unwrap_or(GamePhase::Middlegame),
+        phase: GamePhase::from_str_opt(&row.get::<_, String>(12)?).unwrap_or(GamePhase::Middlegame),
         clock_seconds: row.get(13)?,
         time_spent: row.get(14)?,
     })
@@ -249,9 +253,9 @@ pub fn get_unanalyzed_games(
         (false, true) => format!(
             "SELECT {GAME_COLUMNS} FROM games WHERE analyzed = 0 ORDER BY end_time ASC LIMIT ?1"
         ),
-        (false, false) => format!(
-            "SELECT {GAME_COLUMNS} FROM games WHERE analyzed = 0 ORDER BY end_time ASC"
-        ),
+        (false, false) => {
+            format!("SELECT {GAME_COLUMNS} FROM games WHERE analyzed = 0 ORDER BY end_time ASC")
+        }
     };
 
     let mut stmt = conn.prepare(&sql)?;
@@ -299,25 +303,13 @@ pub fn get_all_games_filtered(
         format!(" WHERE {}", conditions.join(" AND "))
     };
 
-    let sql = format!(
-        "SELECT {GAME_COLUMNS} FROM games{where_clause} ORDER BY end_time DESC"
-    );
+    let sql = format!("SELECT {GAME_COLUMNS} FROM games{where_clause} ORDER BY end_time DESC");
 
     let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<&dyn rusqlite::types::ToSql> = param_values.iter().map(|p| p.as_ref()).collect();
+    let params: Vec<&dyn rusqlite::types::ToSql> =
+        param_values.iter().map(|p| p.as_ref()).collect();
     let rows = stmt.query_map(params.as_slice(), row_to_game)?;
     rows.collect()
-}
-
-pub fn get_game_by_uuid(conn: &Connection, uuid: &str) -> rusqlite::Result<Option<Game>> {
-    let mut stmt = conn.prepare(&format!(
-        "SELECT {GAME_COLUMNS} FROM games WHERE uuid = ?1"
-    ))?;
-    let mut rows = stmt.query_map(params![uuid], row_to_game)?;
-    match rows.next() {
-        Some(row) => Ok(Some(row?)),
-        None => Ok(None),
-    }
 }
 
 pub fn get_analyzed_moves_for_game(
@@ -341,14 +333,19 @@ pub struct DbStats {
 pub fn get_stats(conn: &Connection) -> rusqlite::Result<DbStats> {
     let total_games: i32 = conn.query_row("SELECT COUNT(*) FROM games", [], |r| r.get(0))?;
     let analyzed_games: i32 =
-        conn.query_row("SELECT COUNT(*) FROM games WHERE analyzed = 1", [], |r| r.get(0))?;
+        conn.query_row("SELECT COUNT(*) FROM games WHERE analyzed = 1", [], |r| {
+            r.get(0)
+        })?;
     let total_moves: i32 =
         conn.query_row("SELECT COUNT(*) FROM analyzed_moves", [], |r| r.get(0))?;
 
-    let mut stmt =
-        conn.prepare("SELECT time_class, COUNT(*) FROM games GROUP BY time_class ORDER BY COUNT(*) DESC")?;
+    let mut stmt = conn.prepare(
+        "SELECT time_class, COUNT(*) FROM games GROUP BY time_class ORDER BY COUNT(*) DESC",
+    )?;
     let games_by_time_class = stmt
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)?)))?
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)?))
+        })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     Ok(DbStats {
@@ -369,23 +366,32 @@ pub struct OpeningRecord {
     pub win_rate: f64,
 }
 
-pub fn report_openings(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<Vec<OpeningRecord>> {
+pub fn report_openings(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<Vec<OpeningRecord>> {
     let (sql, has_param) = if time_class.is_some() {
-        ("SELECT COALESCE(eco_code, '?'), COALESCE(opening_name, 'Unknown'),
+        (
+            "SELECT COALESCE(eco_code, '?'), COALESCE(opening_name, 'Unknown'),
                 COUNT(*),
                 SUM(CASE WHEN user_result = 'win' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN user_result = 'draw' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN user_result = 'loss' THEN 1 ELSE 0 END)
          FROM games WHERE time_class = ?1
-         GROUP BY eco_code, opening_name ORDER BY COUNT(*) DESC", true)
+         GROUP BY eco_code, opening_name ORDER BY COUNT(*) DESC",
+            true,
+        )
     } else {
-        ("SELECT COALESCE(eco_code, '?'), COALESCE(opening_name, 'Unknown'),
+        (
+            "SELECT COALESCE(eco_code, '?'), COALESCE(opening_name, 'Unknown'),
                 COUNT(*),
                 SUM(CASE WHEN user_result = 'win' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN user_result = 'draw' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN user_result = 'loss' THEN 1 ELSE 0 END)
          FROM games
-         GROUP BY eco_code, opening_name ORDER BY COUNT(*) DESC", false)
+         GROUP BY eco_code, opening_name ORDER BY COUNT(*) DESC",
+            false,
+        )
     };
 
     let map_row = |row: &rusqlite::Row| {
@@ -400,7 +406,11 @@ pub fn report_openings(conn: &Connection, time_class: Option<&str>) -> rusqlite:
             wins,
             draws,
             losses,
-            win_rate: if games > 0 { wins as f64 / games as f64 * 100.0 } else { 0.0 },
+            win_rate: if games > 0 {
+                wins as f64 / games as f64 * 100.0
+            } else {
+                0.0
+            },
         })
     };
 
@@ -422,9 +432,13 @@ pub struct BlunderRecord {
     pub blunder_rate: f64,
 }
 
-pub fn report_blunders(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<Vec<BlunderRecord>> {
+pub fn report_blunders(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<Vec<BlunderRecord>> {
     let (sql, has_param) = if time_class.is_some() {
-        ("SELECT am.phase,
+        (
+            "SELECT am.phase,
                 COUNT(*),
                 SUM(CASE WHEN am.classification = 'blunder' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN am.classification = 'mistake' THEN 1 ELSE 0 END),
@@ -432,9 +446,12 @@ pub fn report_blunders(conn: &Connection, time_class: Option<&str>) -> rusqlite:
          FROM analyzed_moves am
          JOIN games g ON am.game_uuid = g.uuid
          WHERE am.color = g.user_color AND g.time_class = ?1
-         GROUP BY am.phase ORDER BY am.phase", true)
+         GROUP BY am.phase ORDER BY am.phase",
+            true,
+        )
     } else {
-        ("SELECT am.phase,
+        (
+            "SELECT am.phase,
                 COUNT(*),
                 SUM(CASE WHEN am.classification = 'blunder' THEN 1 ELSE 0 END),
                 SUM(CASE WHEN am.classification = 'mistake' THEN 1 ELSE 0 END),
@@ -442,7 +459,9 @@ pub fn report_blunders(conn: &Connection, time_class: Option<&str>) -> rusqlite:
          FROM analyzed_moves am
          JOIN games g ON am.game_uuid = g.uuid
          WHERE am.color = g.user_color
-         GROUP BY am.phase ORDER BY am.phase", false)
+         GROUP BY am.phase ORDER BY am.phase",
+            false,
+        )
     };
 
     let map_row = |row: &rusqlite::Row| {
@@ -454,7 +473,11 @@ pub fn report_blunders(conn: &Connection, time_class: Option<&str>) -> rusqlite:
             blunders,
             mistakes: row.get(3)?,
             inaccuracies: row.get(4)?,
-            blunder_rate: if total > 0 { blunders as f64 / total as f64 * 100.0 } else { 0.0 },
+            blunder_rate: if total > 0 {
+                blunders as f64 / total as f64 * 100.0
+            } else {
+                0.0
+            },
         })
     };
 
@@ -474,9 +497,13 @@ pub struct TimeBlunderRecord {
     pub blunder_rate: f64,
 }
 
-pub fn report_time_blunders(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<Vec<TimeBlunderRecord>> {
+pub fn report_time_blunders(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<Vec<TimeBlunderRecord>> {
     let (sql, has_param) = if time_class.is_some() {
-        ("SELECT
+        (
+            "SELECT
             CASE
                 WHEN am.clock_seconds IS NULL THEN 'unknown'
                 WHEN am.clock_seconds < 10 THEN '< 10s'
@@ -491,9 +518,12 @@ pub fn report_time_blunders(conn: &Connection, time_class: Option<&str>) -> rusq
          FROM analyzed_moves am
          JOIN games g ON am.game_uuid = g.uuid
          WHERE am.color = g.user_color AND g.time_class = ?1
-         GROUP BY bucket ORDER BY MIN(COALESCE(am.clock_seconds, 999999))", true)
+         GROUP BY bucket ORDER BY MIN(COALESCE(am.clock_seconds, 999999))",
+            true,
+        )
     } else {
-        ("SELECT
+        (
+            "SELECT
             CASE
                 WHEN am.clock_seconds IS NULL THEN 'unknown'
                 WHEN am.clock_seconds < 10 THEN '< 10s'
@@ -508,7 +538,9 @@ pub fn report_time_blunders(conn: &Connection, time_class: Option<&str>) -> rusq
          FROM analyzed_moves am
          JOIN games g ON am.game_uuid = g.uuid
          WHERE am.color = g.user_color
-         GROUP BY bucket ORDER BY MIN(COALESCE(am.clock_seconds, 999999))", false)
+         GROUP BY bucket ORDER BY MIN(COALESCE(am.clock_seconds, 999999))",
+            false,
+        )
     };
 
     let map_row = |row: &rusqlite::Row| {
@@ -518,7 +550,11 @@ pub fn report_time_blunders(conn: &Connection, time_class: Option<&str>) -> rusq
             time_bucket: row.get(0)?,
             total_moves: total,
             blunders,
-            blunder_rate: if total > 0 { blunders as f64 / total as f64 * 100.0 } else { 0.0 },
+            blunder_rate: if total > 0 {
+                blunders as f64 / total as f64 * 100.0
+            } else {
+                0.0
+            },
         })
     };
 
@@ -539,25 +575,34 @@ pub struct RatingRecord {
     pub win_rate: f64,
 }
 
-pub fn report_rating(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<Vec<RatingRecord>> {
+pub fn report_rating(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<Vec<RatingRecord>> {
     let (sql, has_param) = if time_class.is_some() {
-        ("SELECT
+        (
+            "SELECT
             strftime('%Y-%m', end_time, 'unixepoch') as month,
             time_class,
             AVG(user_rating),
             COUNT(*),
             AVG(CASE WHEN user_result = 'win' THEN 100.0 ELSE 0.0 END)
          FROM games WHERE time_class = ?1
-         GROUP BY month, time_class ORDER BY month, time_class", true)
+         GROUP BY month, time_class ORDER BY month, time_class",
+            true,
+        )
     } else {
-        ("SELECT
+        (
+            "SELECT
             strftime('%Y-%m', end_time, 'unixepoch') as month,
             time_class,
             AVG(user_rating),
             COUNT(*),
             AVG(CASE WHEN user_result = 'win' THEN 100.0 ELSE 0.0 END)
          FROM games
-         GROUP BY month, time_class ORDER BY month, time_class", false)
+         GROUP BY month, time_class ORDER BY month, time_class",
+            false,
+        )
     };
 
     let map_row = |row: &rusqlite::Row| {
@@ -592,35 +637,49 @@ pub struct SummaryStats {
 
 const MIN_GAMES_FOR_OPENING_INSIGHT: i32 = 3;
 
-fn query_scalar_with_tc(conn: &Connection, sql_no_tc: &str, sql_with_tc: &str, time_class: Option<&str>) -> f64 {
+fn query_scalar_with_tc(
+    conn: &Connection,
+    sql_no_tc: &str,
+    sql_with_tc: &str,
+    time_class: Option<&str>,
+) -> f64 {
     if let Some(tc) = time_class {
-        conn.query_row(sql_with_tc, params![tc], |r| r.get(0)).unwrap_or(0.0)
+        conn.query_row(sql_with_tc, params![tc], |r| r.get(0))
+            .unwrap_or(0.0)
     } else {
         conn.query_row(sql_no_tc, [], |r| r.get(0)).unwrap_or(0.0)
     }
 }
 
-pub fn report_summary(conn: &Connection, time_class: Option<&str>) -> rusqlite::Result<SummaryStats> {
+pub fn report_summary(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<SummaryStats> {
     let total_analyzed_games: i32 = if let Some(tc) = time_class {
         conn.query_row(
             "SELECT COUNT(*) FROM games WHERE analyzed = 1 AND time_class = ?1",
-            params![tc], |r| r.get(0),
+            params![tc],
+            |r| r.get(0),
         )?
     } else {
-        conn.query_row("SELECT COUNT(*) FROM games WHERE analyzed = 1", [], |r| r.get(0))?
+        conn.query_row("SELECT COUNT(*) FROM games WHERE analyzed = 1", [], |r| {
+            r.get(0)
+        })?
     };
 
     let total_user_moves: i32 = if let Some(tc) = time_class {
         conn.query_row(
             "SELECT COUNT(*) FROM analyzed_moves am JOIN games g ON am.game_uuid = g.uuid
              WHERE am.color = g.user_color AND g.time_class = ?1",
-            params![tc], |r| r.get(0),
+            params![tc],
+            |r| r.get(0),
         )?
     } else {
         conn.query_row(
             "SELECT COUNT(*) FROM analyzed_moves am JOIN games g ON am.game_uuid = g.uuid
              WHERE am.color = g.user_color",
-            [], |r| r.get(0),
+            [],
+            |r| r.get(0),
         )?
     };
 
@@ -632,8 +691,10 @@ pub fn report_summary(conn: &Connection, time_class: Option<&str>) -> rusqlite::
              WHERE am.color = g.user_color AND g.time_class = ?1
              GROUP BY am.phase"
         )?;
-        stmt.query_map(params![tc], |row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?
+        stmt.query_map(params![tc], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
     } else {
         let mut stmt = conn.prepare(
             "SELECT am.phase,
@@ -642,11 +703,19 @@ pub fn report_summary(conn: &Connection, time_class: Option<&str>) -> rusqlite::
              WHERE am.color = g.user_color
              GROUP BY am.phase"
         )?;
-        stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?
+        stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
     };
 
-    let opening_row_mapper = |row: &rusqlite::Row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?, row.get::<_, i32>(2)?));
+    let opening_row_mapper = |row: &rusqlite::Row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, f64>(1)?,
+            row.get::<_, i32>(2)?,
+        ))
+    };
 
     let worst_opening: Option<(String, f64, i32)> = if let Some(tc) = time_class {
         conn.query_row(
@@ -928,15 +997,6 @@ mod tests {
         let analyzed = get_all_games_filtered(&conn, None, None, true).unwrap();
         assert_eq!(analyzed.len(), 1);
         assert_eq!(analyzed[0].uuid, "g1");
-    }
-
-    #[test]
-    fn get_game_by_uuid_found_and_missing() {
-        let conn = test_db();
-        upsert_game(&conn, &sample_game("g1")).unwrap();
-
-        assert!(get_game_by_uuid(&conn, "g1").unwrap().is_some());
-        assert!(get_game_by_uuid(&conn, "nonexistent").unwrap().is_none());
     }
 
     #[test]

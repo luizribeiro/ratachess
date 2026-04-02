@@ -6,7 +6,10 @@ pub fn print_status(conn: &Connection) {
     println!("=== Chess Trainer Database ===");
     println!("Total games:    {}", stats.total_games);
     println!("Analyzed:       {}", stats.analyzed_games);
-    println!("Pending:        {}", stats.total_games - stats.analyzed_games);
+    println!(
+        "Pending:        {}",
+        stats.total_games - stats.analyzed_games
+    );
     println!("Total moves:    {}", stats.total_moves);
     println!();
     if !stats.games_by_time_class.is_empty() {
@@ -165,10 +168,10 @@ pub fn print_summary(conn: &Connection, time_class: Option<&str>) {
         );
     }
 
-    if let Some((name, rate, _)) = &stats.worst_opening {
-        if *rate < 30.0 {
-            println!("* Consider dropping {name} (only {rate:.0}% win rate). Study an alternative.");
-        }
+    if let Some((name, rate, _)) = &stats.worst_opening
+        && *rate < 30.0
+    {
+        println!("* Consider dropping {name} (only {rate:.0}% win rate). Study an alternative.");
     }
 
     if stats.avg_blunder_rate > 10.0 {

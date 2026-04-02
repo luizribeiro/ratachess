@@ -7,8 +7,8 @@ mod widgets;
 use std::io;
 
 use ratatui::{
-    crossterm::event::{self, Event, KeyCode, KeyEventKind},
     DefaultTerminal, Frame,
+    crossterm::event::{self, Event, KeyCode, KeyEventKind},
 };
 
 use state::{App, Screen};
@@ -35,8 +35,7 @@ fn install_panic_hook() {
 fn run_inner(db_path: &str) -> io::Result<()> {
     install_panic_hook();
 
-    let conn = crate::db::open(db_path)
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+    let conn = crate::db::open(db_path).map_err(io::Error::other)?;
 
     let mut app = App::new(conn)?;
     let mut terminal = ratatui::init();
@@ -87,12 +86,16 @@ fn handle_games_list_input(app: &mut App, key: KeyCode) {
             let len = app.games_state.games.len();
             if len > 0 {
                 let i = app.games_state.table_state.selected().unwrap_or(0);
-                app.games_state.table_state.select(Some((i + 1).min(len - 1)));
+                app.games_state
+                    .table_state
+                    .select(Some((i + 1).min(len - 1)));
             }
         }
         KeyCode::Up | KeyCode::Char('k') => {
             let i = app.games_state.table_state.selected().unwrap_or(0);
-            app.games_state.table_state.select(Some(i.saturating_sub(1)));
+            app.games_state
+                .table_state
+                .select(Some(i.saturating_sub(1)));
         }
 
         KeyCode::Char('0') => {
@@ -157,8 +160,12 @@ fn handle_review_input(app: &mut App, key: KeyCode) {
     let max = state.parsed_moves.len();
 
     match key {
-        KeyCode::Esc => { app.back_to_list(); return; }
-        KeyCode::Char('q') => { app.should_quit = true; return; }
+        KeyCode::Esc => {
+            app.back_to_list();
+        }
+        KeyCode::Char('q') => {
+            app.should_quit = true;
+        }
 
         KeyCode::Right | KeyCode::Char('l') => {
             if state.current_half_move < max {

@@ -41,10 +41,8 @@ pub struct GameReviewState {
 
 impl App {
     pub fn new(conn: Connection) -> io::Result<Self> {
-        let stats = db::get_stats(&conn)
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-        let games = db::get_all_games(&conn, None, None)
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+        let stats = db::get_stats(&conn).map_err(io::Error::other)?;
+        let games = db::get_all_games(&conn, None, None).map_err(io::Error::other)?;
 
         let mut table_state = TableState::default();
         if !games.is_empty() {
@@ -69,12 +67,20 @@ impl App {
     }
 
     pub fn apply_filters(&mut self) {
-        let tc = self.games_state.filter_time_class.as_ref().map(|t| t.as_str());
+        let tc = self
+            .games_state
+            .filter_time_class
+            .as_ref()
+            .map(|t| t.as_str());
         let result = self.games_state.filter_result.as_ref().map(|r| r.as_str());
 
         let games = db::get_all_games_filtered(
-            &self.conn, tc, result, self.games_state.filter_analyzed_only,
-        ).unwrap_or_default();
+            &self.conn,
+            tc,
+            result,
+            self.games_state.filter_analyzed_only,
+        )
+        .unwrap_or_default();
 
         self.games_state.games = games;
         if self.games_state.games.is_empty() {
@@ -92,8 +98,8 @@ impl App {
             return;
         };
 
-        let analyzed_moves = db::get_analyzed_moves_for_game(&self.conn, &game.uuid)
-            .unwrap_or_default();
+        let analyzed_moves =
+            db::get_analyzed_moves_for_game(&self.conn, &game.uuid).unwrap_or_default();
         let parsed_moves = pgn::parse_pgn(&game.pgn);
         let board_flipped = game.user_color == crate::models::Color::Black;
 

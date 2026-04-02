@@ -6,8 +6,8 @@ use ratatui::{
     widgets::{Block, Borders, Cell, Paragraph, Row, Table},
 };
 
-use crate::models::{GameResult, TimeClass};
 use super::state::App;
+use crate::models::{GameResult, TimeClass};
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let chunks = Layout::vertical([
@@ -104,7 +104,11 @@ fn draw_games_table(frame: &mut Frame, area: Rect, app: &mut App) {
         Cell::from("Opp"),
         Cell::from("R"),
     ])
-    .style(Style::default().add_modifier(Modifier::BOLD).fg(Color::Cyan))
+    .style(
+        Style::default()
+            .add_modifier(Modifier::BOLD)
+            .fg(Color::Cyan),
+    )
     .height(1);
 
     let rows: Vec<Row> = app
@@ -171,7 +175,9 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let shown = app.games_state.games.len();
 
     let line = Line::from(vec![
-        Span::raw(format!(" {shown} games shown ({total} total, {analyzed} analyzed) ")),
+        Span::raw(format!(
+            " {shown} games shown ({total} total, {analyzed} analyzed) "
+        )),
         Span::raw("│ "),
         Span::styled("↑↓", Style::default().fg(Color::Cyan)),
         Span::raw(" navigate "),

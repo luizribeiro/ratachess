@@ -1,9 +1,9 @@
 use ratatui::{
+    Frame,
     layout::Rect,
     style::{Color, Style},
     text::Span,
     widgets::{Block, Borders, Gauge},
-    Frame,
 };
 
 use crate::models::MoveClassification;
@@ -30,11 +30,7 @@ pub fn classification_annotation(cls: MoveClassification) -> &'static str {
 
 pub fn format_eval(cp: Option<i32>, mate: Option<i32>) -> String {
     if let Some(m) = mate {
-        if m > 0 {
-            format!("M{m}")
-        } else {
-            format!("M{m}")
-        }
+        format!("M{m}")
     } else if let Some(c) = cp {
         let sign = if c >= 0 { "+" } else { "" };
         format!("{sign}{:.2}", c as f64 / 100.0)
@@ -124,7 +120,10 @@ mod tests {
     #[test]
     fn classification_annotations() {
         assert_eq!(classification_annotation(MoveClassification::Best), "");
-        assert_eq!(classification_annotation(MoveClassification::Inaccuracy), "?!");
+        assert_eq!(
+            classification_annotation(MoveClassification::Inaccuracy),
+            "?!"
+        );
         assert_eq!(classification_annotation(MoveClassification::Mistake), "?");
         assert_eq!(classification_annotation(MoveClassification::Blunder), "??");
     }

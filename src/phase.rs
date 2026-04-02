@@ -59,6 +59,9 @@ mod tests {
 
     #[test]
     fn empty_board() {
-        assert_eq!(detect_phase("4k3/8/8/8/8/8/8/4K3 w - - 0 1"), GamePhase::Endgame);
+        assert_eq!(
+            detect_phase("4k3/8/8/8/8/8/8/4K3 w - - 0 1"),
+            GamePhase::Endgame
+        );
     }
 }

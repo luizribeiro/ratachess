@@ -88,10 +88,7 @@ pub fn parse_archive_url(url: &str) -> Option<(i32, i32)> {
 }
 
 pub fn extract_uuid_from_url(url: &str) -> String {
-    url.rsplit('/')
-        .next()
-        .unwrap_or(url)
-        .to_string()
+    url.rsplit('/').next().unwrap_or(url).to_string()
 }
 
 pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
@@ -100,11 +97,7 @@ pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
     let time_class = TimeClass::from_str_opt(time_class_str)?;
 
     let is_white = raw.white.username.eq_ignore_ascii_case(username);
-    let user_color = if is_white {
-        Color::White
-    } else {
-        Color::Black
-    };
+    let user_color = if is_white { Color::White } else { Color::Black };
 
     let (user_info, opp_info) = if is_white {
         (&raw.white, &raw.black)
@@ -114,10 +107,20 @@ pub fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
 
     let user_result = match user_info.result.as_deref() {
         Some("win") => GameResult::Win,
-        Some("checkmated" | "timeout" | "resigned" | "lose" | "abandoned" | "threecheck"
-            | "kingofthehill" | "bughousepartnerlose") => GameResult::Loss,
-        Some("stalemate" | "agreed" | "repetition" | "insufficient" | "50move"
-            | "timevsinsufficient" | "draw") => GameResult::Draw,
+        Some(
+            "checkmated"
+            | "timeout"
+            | "resigned"
+            | "lose"
+            | "abandoned"
+            | "threecheck"
+            | "kingofthehill"
+            | "bughousepartnerlose",
+        ) => GameResult::Loss,
+        Some(
+            "stalemate" | "agreed" | "repetition" | "insufficient" | "50move"
+            | "timevsinsufficient" | "draw",
+        ) => GameResult::Draw,
         _ => GameResult::Loss,
     };
 
@@ -150,15 +153,11 @@ fn extract_opening_from_pgn(pgn: &str) -> (Option<String>, Option<String>) {
     for line in pgn.lines() {
         if let Some(rest) = line.strip_prefix("[ECO \"") {
             eco = rest.strip_suffix("\"]").map(|s| s.to_string());
-        } else if let Some(rest) = line.strip_prefix("[ECOUrl \"") {
-            if opening.is_none() {
-                if let Some(url_part) = rest.strip_suffix("\"]") {
-                    opening = url_part
-                        .rsplit('/')
-                        .next()
-                        .map(|s| s.replace('-', " "));
-                }
-            }
+        } else if let Some(rest) = line.strip_prefix("[ECOUrl \"")
+            && opening.is_none()
+            && let Some(url_part) = rest.strip_suffix("\"]")
+        {
+            opening = url_part.rsplit('/').next().map(|s| s.replace('-', " "));
         }
     }
     (eco, opening)
@@ -251,8 +250,16 @@ mod tests {
             time_control: Some("60".to_string()),
             time_class: Some("bullet".to_string()),
             end_time: Some(1700000000),
-            white: PlayerInfo { username: "l0033z".to_string(), rating: Some(300), result: Some("win".to_string()) },
-            black: PlayerInfo { username: "opp".to_string(), rating: Some(300), result: Some("checkmated".to_string()) },
+            white: PlayerInfo {
+                username: "l0033z".to_string(),
+                rating: Some(300),
+                result: Some("win".to_string()),
+            },
+            black: PlayerInfo {
+                username: "opp".to_string(),
+                rating: Some(300),
+                result: Some("checkmated".to_string()),
+            },
             uuid: None,
         };
         assert!(convert_raw_game(&raw, "l0033z").is_none());

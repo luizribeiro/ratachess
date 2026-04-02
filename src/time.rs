@@ -38,6 +38,9 @@ mod tests {
 
     #[test]
     fn clock_embedded_in_text() {
-        assert!((parse_clock_comment("some text [%clk 0:01:30.5] more text").unwrap() - 90.5).abs() < 0.01);
+        assert!(
+            (parse_clock_comment("some text [%clk 0:01:30.5] more text").unwrap() - 90.5).abs()
+                < 0.01
+        );
     }
 }

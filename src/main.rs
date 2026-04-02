@@ -21,9 +21,13 @@ fn main() {
 
     match cli.command {
         Command::Fetch { username } => cmd_fetch(&username),
-        Command::Analyze { depth, limit, time_class, workers, force } => {
-            cmd_analyze(depth, limit, time_class.as_deref(), workers, force)
-        }
+        Command::Analyze {
+            depth,
+            limit,
+            time_class,
+            workers,
+            force,
+        } => cmd_analyze(depth, limit, time_class.as_deref(), workers, force),
         Command::Report { kind } => cmd_report(kind),
         Command::Status => cmd_status(),
         Command::Tui => tui::run(DB_PATH),
@@ -35,7 +39,9 @@ fn cmd_fetch(username: &str) {
     let client = api::ChessComClient::new();
 
     println!("Fetching archives for {username}...");
-    let archives = client.get_archives(username).expect("failed to fetch archives");
+    let archives = client
+        .get_archives(username)
+        .expect("failed to fetch archives");
     println!("Found {} monthly archives", archives.len());
 
     let now = chrono::Utc::now();
@@ -80,7 +86,10 @@ fn cmd_fetch(username: &str) {
 
     println!("\nDone! {total_new} games stored.");
     let stats = db::get_stats(&conn).unwrap();
-    println!("Total in database: {} games ({} analyzed)", stats.total_games, stats.analyzed_games);
+    println!(
+        "Total in database: {} games ({} analyzed)",
+        stats.total_games, stats.analyzed_games
+    );
 }
 
 struct AnalysisResult {
@@ -90,11 +99,17 @@ struct AnalysisResult {
     user_blunders: usize,
 }
 
-fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, workers: usize, force: bool) {
+fn cmd_analyze(
+    depth: u8,
+    limit: Option<usize>,
+    time_class: Option<&str>,
+    workers: usize,
+    force: bool,
+) {
     let conn = db::open(DB_PATH).expect("failed to open database");
 
-    let stockfish_path =
-        std::env::var("STOCKFISH_PATH").expect("STOCKFISH_PATH env var not set (run inside devenv shell)");
+    let stockfish_path = std::env::var("STOCKFISH_PATH")
+        .expect("STOCKFISH_PATH env var not set (run inside devenv shell)");
 
     if force {
         let reset = db::reset_analysis(&conn, time_class).expect("failed to reset analysis");
@@ -110,7 +125,9 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
     let workers = workers.max(1);
     println!(
         "Analyzing {} games at depth {} with {} worker{}...",
-        games.len(), depth, workers,
+        games.len(),
+        depth,
+        workers,
         if workers == 1 { "" } else { "s" }
     );
 
@@ -151,12 +168,19 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
                             user_blunders: 0,
                         }
                     } else {
-                        match analysis::analyze_game(&mut engine, &parsed_moves, &game.uuid, depth) {
+                        match analysis::analyze_game(&mut engine, &parsed_moves, &game.uuid, depth)
+                        {
                             Ok(analyzed_moves) => {
-                                let user_blunders = analyzed_moves.iter()
-                                    .filter(|m| m.color == game.user_color && m.classification == models::MoveClassification::Blunder)
+                                let user_blunders = analyzed_moves
+                                    .iter()
+                                    .filter(|m| {
+                                        m.color == game.user_color
+                                            && m.classification
+                                                == models::MoveClassification::Blunder
+                                    })
                                     .count();
-                                let user_move_count = analyzed_moves.iter()
+                                let user_move_count = analyzed_moves
+                                    .iter()
                                     .filter(|m| m.color == game.user_color)
                                     .count();
 
@@ -184,7 +208,8 @@ fn cmd_analyze(depth: u8, limit: Option<usize>, time_class: Option<&str>, worker
 
                     eprint!(
                         "\r[{done}/{total}] {:.1} games/min, ETA: {:.0}m   ",
-                        60.0 / per_game, eta_min
+                        60.0 / per_game,
+                        eta_min
                     );
                 }
 

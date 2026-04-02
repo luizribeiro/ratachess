@@ -32,20 +32,24 @@ impl Visitor for GameVisitor {
     fn tag(&mut self, key: &[u8], value: RawTag<'_>) {
         if key == b"FEN" {
             let fen_str = String::from_utf8_lossy(value.as_bytes());
-            if let Ok(fen) = fen_str.parse::<shakmaty::fen::Fen>() {
-                if let Ok(pos) = fen.into_position::<Chess>(shakmaty::CastlingMode::Standard) {
-                    if pos.turn() == shakmaty::Color::Black {
-                        self.half_move = 1;
-                    }
-                    self.pos = pos;
+            if let Ok(fen) = fen_str.parse::<shakmaty::fen::Fen>()
+                && let Ok(pos) = fen.into_position::<Chess>(shakmaty::CastlingMode::Standard)
+            {
+                if pos.turn() == shakmaty::Color::Black {
+                    self.half_move = 1;
                 }
+                self.pos = pos;
             }
         }
     }
 
     fn san(&mut self, san_plus: SanPlus) {
         let fen_before = format_fen(&self.pos);
-        let color = if self.half_move % 2 == 0 { Color::White } else { Color::Black };
+        let color = if self.half_move % 2 == 0 {
+            Color::White
+        } else {
+            Color::Black
+        };
         let move_number = self.half_move / 2 + 1;
 
         let san_str = san_plus.san.to_string();
@@ -60,7 +64,7 @@ impl Visitor for GameVisitor {
                 uci,
                 fen_before,
                 fen_after,
-                move_number: move_number as i32,
+                move_number,
                 color,
                 clock_seconds: None,
             });
@@ -71,12 +75,11 @@ impl Visitor for GameVisitor {
 
     fn comment(&mut self, comment: RawComment<'_>) {
         let text = String::from_utf8_lossy(comment.as_bytes());
-        if let Some(clock) = parse_clock_comment(&text) {
-            if let Some(last_move) = self.moves.last_mut() {
-                if last_move.clock_seconds.is_none() {
-                    last_move.clock_seconds = Some(clock);
-                }
-            }
+        if let Some(clock) = parse_clock_comment(&text)
+            && let Some(last_move) = self.moves.last_mut()
+            && last_move.clock_seconds.is_none()
+        {
+            last_move.clock_seconds = Some(clock);
         }
     }
 
@@ -96,7 +99,12 @@ fn format_fen(pos: &Chess) -> String {
 
 fn format_uci(m: &shakmaty::Move) -> String {
     match m {
-        shakmaty::Move::Normal { from, to, promotion, .. } => {
+        shakmaty::Move::Normal {
+            from,
+            to,
+            promotion,
+            ..
+        } => {
             let mut s = format!("{}{}", from, to);
             if let Some(role) = promotion {
                 s.push(match role {
@@ -176,7 +184,10 @@ mod tests {
     fn parse_game_with_castling() {
         let pgn = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Bc5 5. O-O O-O *";
         let moves = parse_pgn(pgn);
-        let white_castle = moves.iter().find(|m| m.san == "O-O" && m.color == Color::White).unwrap();
+        let white_castle = moves
+            .iter()
+            .find(|m| m.san == "O-O" && m.color == Color::White)
+            .unwrap();
         assert_eq!(white_castle.uci, "e1g1");
     }
 

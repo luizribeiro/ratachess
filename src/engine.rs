@@ -26,7 +26,11 @@ impl Engine {
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let reader = BufReader::new(stdout);
 
-        let mut engine = Self { child, stdin, reader };
+        let mut engine = Self {
+            child,
+            stdin,
+            reader,
+        };
         engine.send("uci")?;
         engine.wait_for("uciok")?;
         engine.send("setoption name Threads value 1")?;
@@ -46,26 +50,26 @@ impl Engine {
         let best_move = loop {
             let line = self.read_line()?;
             if line.starts_with("bestmove") {
-                break line
-                    .split_whitespace()
-                    .nth(1)
-                    .unwrap_or("0000")
-                    .to_string();
+                break line.split_whitespace().nth(1).unwrap_or("0000").to_string();
             }
             if line.contains("score cp") {
                 if let Some(cp) = extract_score_cp(&line) {
                     best_cp = Some(cp);
                     best_mate = None;
                 }
-            } else if line.contains("score mate") {
-                if let Some(mate) = extract_score_mate(&line) {
-                    best_mate = Some(mate);
-                    best_cp = None;
-                }
+            } else if line.contains("score mate")
+                && let Some(mate) = extract_score_mate(&line)
+            {
+                best_mate = Some(mate);
+                best_cp = None;
             }
         };
 
-        Ok(Eval { cp: best_cp, mate: best_mate, best_move })
+        Ok(Eval {
+            cp: best_cp,
+            mate: best_mate,
+            best_move,
+        })
     }
 
     pub fn quit(mut self) {
@@ -74,7 +78,9 @@ impl Engine {
 
     fn send(&mut self, cmd: &str) -> Result<(), String> {
         writeln!(self.stdin, "{cmd}").map_err(|e| format!("write error: {e}"))?;
-        self.stdin.flush().map_err(|e| format!("flush error: {e}"))?;
+        self.stdin
+            .flush()
+            .map_err(|e| format!("flush error: {e}"))?;
         Ok(())
     }
 
@@ -113,8 +119,12 @@ fn extract_score_token(line: &str, token: &str) -> Option<i32> {
     None
 }
 
-fn extract_score_cp(line: &str) -> Option<i32> { extract_score_token(line, "cp") }
-fn extract_score_mate(line: &str) -> Option<i32> { extract_score_token(line, "mate") }
+fn extract_score_cp(line: &str) -> Option<i32> {
+    extract_score_token(line, "cp")
+}
+fn extract_score_mate(line: &str) -> Option<i32> {
+    extract_score_token(line, "mate")
+}
 
 #[cfg(test)]
 mod tests {
@@ -156,7 +166,12 @@ mod tests {
             Err(_) => return,
         };
         let mut engine = Engine::new(&path).unwrap();
-        let eval = engine.evaluate("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 10).unwrap();
+        let eval = engine
+            .evaluate(
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                10,
+            )
+            .unwrap();
         assert!(eval.cp.is_some() || eval.mate.is_some());
         assert!(!eval.best_move.is_empty());
         engine.quit();

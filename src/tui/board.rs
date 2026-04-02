@@ -4,12 +4,23 @@ use ratatui::{
 };
 
 const PIECE_SYMBOLS: &[(char, &str)] = &[
-    ('K', "♚"), ('Q', "♛"), ('R', "♜"), ('B', "♝"), ('N', "♞"), ('P', "♟"),
-    ('k', "♚"), ('q', "♛"), ('r', "♜"), ('b', "♝"), ('n', "♞"), ('p', "♟"),
+    ('K', "♚"),
+    ('Q', "♛"),
+    ('R', "♜"),
+    ('B', "♝"),
+    ('N', "♞"),
+    ('P', "♟"),
+    ('k', "♚"),
+    ('q', "♛"),
+    ('r', "♜"),
+    ('b', "♝"),
+    ('n', "♞"),
+    ('p', "♟"),
 ];
 
 fn piece_to_symbol(piece: char) -> &'static str {
-    PIECE_SYMBOLS.iter()
+    PIECE_SYMBOLS
+        .iter()
         .find(|(c, _)| *c == piece)
         .map(|(_, s)| *s)
         .unwrap_or(" ")
@@ -21,7 +32,7 @@ const HIGHLIGHT_LIGHT: Color = Color::Rgb(205, 210, 106);
 const HIGHLIGHT_DARK: Color = Color::Rgb(170, 162, 58);
 
 fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
-    match (highlighted, (rank + file) % 2 == 0) {
+    match (highlighted, (rank + file).is_multiple_of(2)) {
         (true, true) => HIGHLIGHT_LIGHT,
         (true, false) => HIGHLIGHT_DARK,
         (false, true) => DARK_SQUARE,

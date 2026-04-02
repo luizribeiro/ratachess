@@ -6,10 +6,10 @@ use ratatui::{
     widgets::{Block, Borders, Paragraph, Wrap},
 };
 
-use crate::models::Color as ChessColor;
 use super::board;
 use super::state::GameReviewState;
 use super::widgets;
+use crate::models::Color as ChessColor;
 
 pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     let chunks = Layout::vertical([
@@ -35,11 +35,7 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 
     let title = format!(
         " You ({}) vs Opponent ({}) │ {} {} │ {} ",
-        game.user_rating,
-        game.opponent_rating,
-        game.time_class,
-        game.time_control,
-        opening,
+        game.user_rating, game.opponent_rating, game.time_class, game.time_control, opening,
     );
 
     let block = Block::default()
@@ -77,15 +73,12 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
 }
 
 fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let block = Block::default()
-        .borders(Borders::RIGHT)
-        .title(" Moves ");
+    let block = Block::default().borders(Borders::RIGHT).title(" Moves ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     if state.parsed_moves.is_empty() {
-        let msg = Paragraph::new("  No moves")
-            .style(Style::default().fg(Color::DarkGray));
+        let msg = Paragraph::new("  No moves").style(Style::default().fg(Color::DarkGray));
         frame.render_widget(msg, inner);
         return;
     }
@@ -107,10 +100,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
             let annotation = find_annotation(state, pm.move_number, pm.color);
             let is_current = state.current_half_move == half_move_idx;
             let style = move_style(is_current, annotation);
-            spans.push(Span::styled(
-                format!("{}{:<8}", pm.san, annotation),
-                style,
-            ));
+            spans.push(Span::styled(format!("{}{:<8}", pm.san, annotation), style));
             i += 1;
 
             if i < state.parsed_moves.len() && state.parsed_moves[i].move_number == move_num {
@@ -119,22 +109,19 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
                 let annotation2 = find_annotation(state, pm2.move_number, pm2.color);
                 let is_current2 = state.current_half_move == half_move_idx2;
                 let style2 = move_style(is_current2, annotation2);
-                spans.push(Span::styled(
-                    format!("{}{}", pm2.san, annotation2),
-                    style2,
-                ));
+                spans.push(Span::styled(format!("{}{}", pm2.san, annotation2), style2));
                 i += 1;
             }
         } else {
-            spans.push(Span::styled("...     ", Style::default().fg(Color::DarkGray)));
+            spans.push(Span::styled(
+                "...     ",
+                Style::default().fg(Color::DarkGray),
+            ));
             let half_move_idx = i + 1;
             let annotation = find_annotation(state, pm.move_number, pm.color);
             let is_current = state.current_half_move == half_move_idx;
             let style = move_style(is_current, annotation);
-            spans.push(Span::styled(
-                format!("{}{}", pm.san, annotation),
-                style,
-            ));
+            spans.push(Span::styled(format!("{}{}", pm.san, annotation), style));
             i += 1;
         }
 
@@ -170,17 +157,25 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         return;
     };
 
-    let analyzed = state.analyzed_moves.iter().find(|am| {
-        am.move_number == pm.move_number && am.color == pm.color
-    });
+    let analyzed = state
+        .analyzed_moves
+        .iter()
+        .find(|am| am.move_number == pm.move_number && am.color == pm.color);
 
     let mut lines: Vec<Line> = Vec::new();
 
     lines.push(Line::from(vec![
         Span::styled("  Move: ", Style::default().fg(Color::DarkGray)),
-        Span::raw(format!("{}. {}{}", pm.move_number,
-            if pm.color == ChessColor::Black { "..." } else { "" },
-            pm.san)),
+        Span::raw(format!(
+            "{}. {}{}",
+            pm.move_number,
+            if pm.color == ChessColor::Black {
+                "..."
+            } else {
+                ""
+            },
+            pm.san
+        )),
     ]));
     lines.push(Line::raw(""));
 
@@ -242,7 +237,9 @@ fn draw_eval_bar_row(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         (Some(0), None)
     } else {
         let pm = &state.parsed_moves[state.current_half_move - 1];
-        state.analyzed_moves.iter()
+        state
+            .analyzed_moves
+            .iter()
             .find(|am| am.move_number == pm.move_number && am.color == pm.color)
             .map(|am| (am.eval_after_cp, am.eval_after_mate))
             .unwrap_or((Some(0), None))
@@ -282,11 +279,15 @@ fn current_fen(state: &GameReviewState) -> String {
         }
         return "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string();
     }
-    state.parsed_moves[state.current_half_move - 1].fen_after.clone()
+    state.parsed_moves[state.current_half_move - 1]
+        .fen_after
+        .clone()
 }
 
 fn find_annotation(state: &GameReviewState, move_number: i32, color: ChessColor) -> &'static str {
-    state.analyzed_moves.iter()
+    state
+        .analyzed_moves
+        .iter()
         .find(|am| am.move_number == move_number && am.color == color)
         .map(|am| widgets::classification_annotation(am.classification))
         .unwrap_or("")

@@ -151,27 +151,45 @@ mod tests {
     fn collect_all_positions() {
         let moves = vec![
             ParsedMove {
-                san: "e4".into(), uci: "e2e4".into(),
-                fen_before: "start".into(), fen_after: "after_e4".into(),
-                move_number: 1, color: Color::White, clock_seconds: None,
+                san: "e4".into(),
+                uci: "e2e4".into(),
+                fen_before: "start".into(),
+                fen_after: "after_e4".into(),
+                move_number: 1,
+                color: Color::White,
+                clock_seconds: None,
             },
             ParsedMove {
-                san: "e5".into(), uci: "e7e5".into(),
-                fen_before: "after_e4".into(), fen_after: "after_e5".into(),
-                move_number: 1, color: Color::Black, clock_seconds: None,
+                san: "e5".into(),
+                uci: "e7e5".into(),
+                fen_before: "after_e4".into(),
+                fen_after: "after_e5".into(),
+                move_number: 1,
+                color: Color::Black,
+                clock_seconds: None,
             },
             ParsedMove {
-                san: "Nf3".into(), uci: "g1f3".into(),
-                fen_before: "after_e5".into(), fen_after: "after_nf3".into(),
-                move_number: 2, color: Color::White, clock_seconds: None,
+                san: "Nf3".into(),
+                uci: "g1f3".into(),
+                fen_before: "after_e5".into(),
+                fen_after: "after_nf3".into(),
+                move_number: 2,
+                color: Color::White,
+                clock_seconds: None,
             },
         ];
 
         let fens = collect_positions_to_evaluate(&moves);
-        assert_eq!(fens, vec![
-            "start", "after_e4",
-            "after_e4", "after_e5",
-            "after_e5", "after_nf3",
-        ]);
+        assert_eq!(
+            fens,
+            vec![
+                "start",
+                "after_e4",
+                "after_e4",
+                "after_e5",
+                "after_e5",
+                "after_nf3",
+            ]
+        );
     }
 }

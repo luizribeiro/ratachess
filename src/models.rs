@@ -215,22 +215,60 @@ mod tests {
 
     #[test]
     fn move_classification_thresholds() {
-        assert_eq!(MoveClassification::from_eval_loss(0), MoveClassification::Best);
-        assert_eq!(MoveClassification::from_eval_loss(10), MoveClassification::Best);
-        assert_eq!(MoveClassification::from_eval_loss(11), MoveClassification::Excellent);
-        assert_eq!(MoveClassification::from_eval_loss(25), MoveClassification::Excellent);
-        assert_eq!(MoveClassification::from_eval_loss(50), MoveClassification::Good);
-        assert_eq!(MoveClassification::from_eval_loss(51), MoveClassification::Inaccuracy);
-        assert_eq!(MoveClassification::from_eval_loss(100), MoveClassification::Inaccuracy);
-        assert_eq!(MoveClassification::from_eval_loss(101), MoveClassification::Mistake);
-        assert_eq!(MoveClassification::from_eval_loss(300), MoveClassification::Mistake);
-        assert_eq!(MoveClassification::from_eval_loss(301), MoveClassification::Blunder);
-        assert_eq!(MoveClassification::from_eval_loss(1000), MoveClassification::Blunder);
+        assert_eq!(
+            MoveClassification::from_eval_loss(0),
+            MoveClassification::Best
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(10),
+            MoveClassification::Best
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(11),
+            MoveClassification::Excellent
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(25),
+            MoveClassification::Excellent
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(50),
+            MoveClassification::Good
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(51),
+            MoveClassification::Inaccuracy
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(100),
+            MoveClassification::Inaccuracy
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(101),
+            MoveClassification::Mistake
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(300),
+            MoveClassification::Mistake
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(301),
+            MoveClassification::Blunder
+        );
+        assert_eq!(
+            MoveClassification::from_eval_loss(1000),
+            MoveClassification::Blunder
+        );
     }
 
     #[test]
     fn time_class_round_trip() {
-        for tc in [TimeClass::Bullet, TimeClass::Blitz, TimeClass::Rapid, TimeClass::Daily] {
+        for tc in [
+            TimeClass::Bullet,
+            TimeClass::Blitz,
+            TimeClass::Rapid,
+            TimeClass::Daily,
+        ] {
             assert_eq!(TimeClass::from_str_opt(tc.as_str()), Some(tc));
         }
         assert_eq!(TimeClass::from_str_opt("unknown"), None);
@@ -238,7 +276,11 @@ mod tests {
 
     #[test]
     fn game_phase_round_trip() {
-        for phase in [GamePhase::Opening, GamePhase::Middlegame, GamePhase::Endgame] {
+        for phase in [
+            GamePhase::Opening,
+            GamePhase::Middlegame,
+            GamePhase::Endgame,
+        ] {
             assert_eq!(GamePhase::from_str_opt(phase.as_str()), Some(phase));
         }
         assert_eq!(GamePhase::from_str_opt("unknown"), None);
