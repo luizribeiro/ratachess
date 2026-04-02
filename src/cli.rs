@@ -34,6 +34,7 @@ pub enum Command {
         kind: ReportKind,
     },
     Status,
+    Tui,
 }
 
 #[derive(Args, Clone)]

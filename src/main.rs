@@ -8,6 +8,7 @@ mod pgn;
 mod phase;
 mod report;
 mod time;
+mod tui;
 
 use chrono::Datelike;
 use clap::Parser;
@@ -25,6 +26,7 @@ fn main() {
         }
         Command::Report { kind } => cmd_report(kind),
         Command::Status => cmd_status(),
+        Command::Tui => tui::run(DB_PATH),
     }
 }
 
