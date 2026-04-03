@@ -44,6 +44,7 @@ pub struct GameReviewState {
     pub board_flipped: bool,
     pub board_image_state: Option<BoardImageState>,
     pub king_icons: Option<KingIcons>,
+    pub tick: usize,
 }
 
 pub struct KingIcons {
@@ -138,6 +139,7 @@ impl App {
             board_flipped,
             board_image_state: None,
             king_icons: None,
+            tick: 0,
         });
         self.screen = Screen::GameReview;
     }

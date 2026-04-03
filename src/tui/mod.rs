@@ -6,6 +6,7 @@ mod state;
 mod widgets;
 
 use std::io;
+use std::time::Duration;
 
 use ratatui::{
     DefaultTerminal, Frame,
@@ -60,6 +61,8 @@ fn run_inner(db_path: &str, renderer: BoardRenderer) -> io::Result<()> {
     result
 }
 
+const TICK_MS: u64 = 300;
+
 fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| draw(frame, app))?;
@@ -76,14 +79,23 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
             continue;
         }
 
-        if let Event::Key(key) = event::read()? {
-            if key.kind != KeyEventKind::Press {
-                continue;
+        let had_event = if event::poll(Duration::from_millis(TICK_MS))? {
+            if let Event::Key(key) = event::read()? {
+                if key.kind != KeyEventKind::Press {
+                    continue;
+                }
+                match app.screen {
+                    Screen::GamesList => handle_games_list_input(app, key.code),
+                    Screen::GameReview => handle_review_input(app, key.code),
+                }
             }
-            match app.screen {
-                Screen::GamesList => handle_games_list_input(app, key.code),
-                Screen::GameReview => handle_review_input(app, key.code),
-            }
+            true
+        } else {
+            false
+        };
+
+        if !had_event && let Some(ref mut state) = app.review_state {
+            state.tick += 1;
         }
 
         if app.should_quit {
@@ -338,6 +350,7 @@ mod tests {
             board_flipped: false,
             board_image_state: None,
             king_icons: None,
+            tick: 0,
         });
 
         handle_review_input(&mut app, KeyCode::Char('g'));
@@ -357,6 +370,7 @@ mod tests {
             board_flipped: false,
             board_image_state: None,
             king_icons: None,
+            tick: 0,
         });
 
         handle_review_input(&mut app, KeyCode::Char('G'));
