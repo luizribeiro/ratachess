@@ -71,24 +71,13 @@ pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Pick
     ])
     .split(frame.area());
 
-    draw_header(frame, chunks[0], state);
+    draw_header(frame, chunks[0]);
     draw_main_area(frame, chunks[1], state, picker);
     draw_footer(frame, chunks[2]);
 }
 
-fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let game = &state.game;
-    let opening = game
-        .opening_name
-        .as_deref()
-        .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
-
-    let title = format!(" {} ", opening);
-
-    let block = Block::default()
-        .borders(Borders::BOTTOM)
-        .title(title)
-        .title_alignment(ratatui::layout::Alignment::Left);
+fn draw_header(frame: &mut Frame, area: Rect) {
+    let block = Block::default().borders(Borders::BOTTOM);
     frame.render_widget(block, area);
 }
 
@@ -342,16 +331,24 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
         if let Some(phase) = phase_transition_label(last_phase, line_phase) {
-            lines.push(Line::from(Span::styled(
-                format!("     ── {} ──", phase),
-                Style::default().fg(Color::DarkGray),
-            )));
+            lines.push(section_label_line(&format!("{}", phase)));
         }
         if line_phase.is_some() {
             last_phase = line_phase;
         }
 
         lines.push(Line::from(spans));
+
+        let opening_label = state
+            .game
+            .opening_name
+            .as_deref()
+            .or(state.game.eco_code.as_deref());
+        if let (Some(opening_hm), Some(name)) = (state.game.opening_half_moves, opening_label)
+            && i == opening_hm as usize
+        {
+            lines.push(section_label_line(name));
+        }
     }
 
     let result_style = match state.game.user_result {
@@ -748,6 +745,13 @@ fn phase_transition_label(
     }
 }
 
+fn section_label_line(label: &str) -> Line<'static> {
+    Line::from(Span::styled(
+        format!("     ── {} ──", label),
+        Style::default().fg(Color::DarkGray),
+    ))
+}
+
 fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
     let base = if is_current {
         Style::default().add_modifier(Modifier::REVERSED)
@@ -821,7 +825,7 @@ fn current_move_line(state: &GameReviewState) -> usize {
     let target = &state.parsed_moves[state.current_half_move - 1];
     let base = (target.move_number - 1) as usize;
 
-    let mut phase_rows = 0;
+    let mut extra_rows = 0;
     let mut last_phase: Option<GamePhase> = None;
     let mut i = 0;
     while i < state.parsed_moves.len() {
@@ -844,14 +848,26 @@ fn current_move_line(state: &GameReviewState) -> usize {
 
         let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
         if phase_transition_label(last_phase, line_phase).is_some() {
-            phase_rows += 1;
+            extra_rows += 1;
         }
         if line_phase.is_some() {
             last_phase = line_phase;
         }
+
+        if move_num < target.move_number
+            && state.game.opening_half_moves == Some(i as i32)
+            && state
+                .game
+                .opening_name
+                .as_deref()
+                .or(state.game.eco_code.as_deref())
+                .is_some()
+        {
+            extra_rows += 1;
+        }
     }
 
-    base + phase_rows
+    base + extra_rows
 }
 
 #[cfg(test)]
