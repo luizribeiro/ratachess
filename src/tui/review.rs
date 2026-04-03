@@ -8,7 +8,7 @@ use ratatui::{
 use ratatui_image::StatefulImage;
 use ratatui_image::picker::Picker;
 
-use super::state::{BoardImageState, GameReviewState};
+use super::state::{BoardImageState, GameReviewState, SquareImage};
 use super::widgets;
 use super::{board, board_image};
 use crate::models::{
@@ -76,30 +76,71 @@ fn draw_board_panel(
     frame.render_widget(block, area);
 
     if let Some(picker) = picker {
-        let cache_key = format!(
-            "{}|{}|{}",
-            fen,
-            state.board_flipped,
-            last_uci.as_deref().unwrap_or("")
-        );
+        let parsed_board = board::parse_fen_board(&fen);
+        let highlights = last_uci
+            .as_deref()
+            .map(board::parse_uci_squares)
+            .unwrap_or_default();
 
-        let needs_update = state
+        let bis = state
             .board_image_state
-            .as_ref()
-            .is_none_or(|s| s.cache_key != cache_key);
-
-        if needs_update {
-            let img =
-                board_image::render_board_image(&fen, state.board_flipped, last_uci.as_deref());
-            state.board_image_state = Some(BoardImageState {
-                protocol: picker.new_resize_protocol(img),
-                cache_key,
+            .get_or_insert_with(|| BoardImageState {
+                squares: Vec::with_capacity(64),
             });
+
+        for visual_rank in 0..8u32 {
+            for visual_file in 0..8u32 {
+                let idx = (visual_rank * 8 + visual_file) as usize;
+                let board_rank = if state.board_flipped {
+                    7 - visual_rank as usize
+                } else {
+                    visual_rank as usize
+                };
+                let board_file = if state.board_flipped {
+                    7 - visual_file as usize
+                } else {
+                    visual_file as usize
+                };
+
+                let highlighted = highlights.contains(&(board_rank, board_file));
+                let bg = board::square_rgb(board_rank, board_file, highlighted);
+                let piece = parsed_board[board_rank][board_file];
+
+                if idx < bis.squares.len() {
+                    let sq = &mut bis.squares[idx];
+                    if sq.piece != piece || sq.bg != bg {
+                        sq.protocol =
+                            picker.new_resize_protocol(board_image::tile_image(piece, bg));
+                        sq.piece = piece;
+                        sq.bg = bg;
+                    }
+                } else {
+                    bis.squares.push(SquareImage {
+                        protocol: picker.new_resize_protocol(board_image::tile_image(piece, bg)),
+                        piece,
+                        bg,
+                    });
+                }
+            }
         }
 
-        if let Some(ref mut img_state) = state.board_image_state {
-            let widget = StatefulImage::default();
-            frame.render_stateful_widget(widget, inner, &mut img_state.protocol);
+        let sq_w = inner.width / 8;
+        let sq_h = inner.height / 8;
+        for visual_rank in 0..8u16 {
+            for visual_file in 0..8u16 {
+                let idx = (visual_rank * 8 + visual_file) as usize;
+                let rect = Rect::new(
+                    inner.x + visual_file * sq_w,
+                    inner.y + visual_rank * sq_h,
+                    sq_w,
+                    sq_h,
+                );
+                frame.render_stateful_widget(
+                    StatefulImage::default(),
+                    rect,
+                    &mut bis.squares[idx].protocol,
+                );
+            }
         }
     } else {
         let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());

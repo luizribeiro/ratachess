@@ -6,7 +6,6 @@ use image::{DynamicImage, Rgba, RgbaImage, imageops};
 use super::board;
 
 const SQUARE_SIZE: u32 = 60;
-const BOARD_SIZE: u32 = SQUARE_SIZE * 8;
 
 const PIECE_CHARS: [char; 13] = [
     'K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p', ' ',
@@ -58,13 +57,19 @@ static TILES: LazyLock<HashMap<(char, [u8; 3]), RgbaImage>> = LazyLock::new(|| {
     tiles
 });
 
-pub fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> DynamicImage {
+pub fn tile_image(piece: char, bg: [u8; 3]) -> DynamicImage {
+    DynamicImage::ImageRgba8(TILES[&(piece, bg)].clone())
+}
+
+#[cfg(test)]
+fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> DynamicImage {
     let parsed_board = board::parse_fen_board(fen);
     let highlights = last_move_uci
         .map(board::parse_uci_squares)
         .unwrap_or_default();
 
-    let mut img = RgbaImage::new(BOARD_SIZE, BOARD_SIZE);
+    let board_size = SQUARE_SIZE * 8;
+    let mut img = RgbaImage::new(board_size, board_size);
 
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {

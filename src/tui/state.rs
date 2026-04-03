@@ -45,8 +45,13 @@ pub struct GameReviewState {
 }
 
 pub struct BoardImageState {
+    pub squares: Vec<SquareImage>,
+}
+
+pub struct SquareImage {
     pub protocol: StatefulProtocol,
-    pub cache_key: String,
+    pub piece: char,
+    pub bg: [u8; 3],
 }
 
 impl App {
