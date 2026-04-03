@@ -740,7 +740,7 @@ fn phase_transition_label(
 
 fn decorated_label_line(content: &str) -> Line<'static> {
     Line::from(Span::styled(
-        format!("     ── {} ──", content),
+        format!(" ── {} ──", content),
         Style::default().fg(Color::DarkGray),
     ))
 }
@@ -749,7 +749,7 @@ fn section_label_line(label: &str) -> Line<'static> {
     decorated_label_line(label)
 }
 
-const DECORATOR_OVERHEAD: usize = 11; // "     ── " (8 cols) + " ──" (3 cols)
+const DECORATOR_OVERHEAD: usize = 7; // " ── " (4 cols) + " ──" (3 cols)
 const PAUSE_TICKS: usize = 4;
 
 fn opening_label_line(label: &str, max_width: usize, tick: usize) -> Line<'static> {
@@ -1088,7 +1088,7 @@ mod tests {
     fn opening_label_short_unchanged() {
         let line = opening_label_line("Italian", 16, 0);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, "     ── Italian ──");
+        assert_eq!(text, " ── Italian ──");
     }
 
     #[test]
@@ -1097,7 +1097,7 @@ mod tests {
         let max_w = 12;
         let line = opening_label_line(label, max_w, 0);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, "     ── Queen's Gamb ──");
+        assert_eq!(text, " ── Queen's Gamb ──");
     }
 
     #[test]
@@ -1109,11 +1109,11 @@ mod tests {
         // tick = PAUSE_TICKS + 5 → offset = 5
         let line = opening_label_line(label, max_w, PAUSE_TICKS + 5);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, format!("     ── {} ──", slice(5)));
+        assert_eq!(text, format!(" ── {} ──", slice(5)));
         // End-pause position shows the tail
         let line_end = opening_label_line(label, max_w, PAUSE_TICKS + excess);
         let text_end: String = line_end.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text_end, format!("     ── {} ──", slice(excess)));
+        assert_eq!(text_end, format!(" ── {} ──", slice(excess)));
     }
 
     #[test]
@@ -1127,11 +1127,11 @@ mod tests {
         let tick = 2 * PAUSE_TICKS + excess;
         let line = opening_label_line(label, max_w, tick);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, format!("     ── {} ──", slice(excess - 1)));
+        assert_eq!(text, format!(" ── {} ──", slice(excess - 1)));
         // Last tick before wrap: offset = 0 (same as start-pause)
         let line_wrap = opening_label_line(label, max_w, cycle - 1);
         let text_wrap: String = line_wrap.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text_wrap, format!("     ── {} ──", slice(0)));
+        assert_eq!(text_wrap, format!(" ── {} ──", slice(0)));
     }
 
     #[test]
