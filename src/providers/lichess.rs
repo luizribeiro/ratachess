@@ -195,7 +195,7 @@ fn convert_game(lg: &LichessGame, username: &str) -> Option<Game> {
 
     let parsed = pgn::parse_pgn(pgn_text);
     let (eco_code, opening_name) = match opening::classify(&parsed) {
-        Some((eco, name)) => (Some(eco), Some(name)),
+        Some((eco, name, _)) => (Some(eco), Some(name)),
         None => (None, None),
     };
 

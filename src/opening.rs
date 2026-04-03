@@ -56,7 +56,7 @@ fn normalize_pgn(pgn: &str) -> String {
         .join(" ")
 }
 
-pub fn classify(moves: &[ParsedMove]) -> Option<(String, String)> {
+pub fn classify(moves: &[ParsedMove]) -> Option<(String, String, usize)> {
     let book = &*BOOK;
     let cap = moves.len().min(book.max_half_moves);
 
@@ -68,7 +68,7 @@ pub fn classify(moves: &[ParsedMove]) -> Option<(String, String)> {
             .join(" ");
 
         if let Some(opening) = book.map.get(&key) {
-            return Some((opening.eco.clone(), opening.name.clone()));
+            return Some((opening.eco.clone(), opening.name.clone(), len));
         }
     }
 
@@ -112,17 +112,19 @@ mod tests {
     #[test]
     fn classify_finds_exact_match() {
         let moves = make_moves(&["e4"]);
-        let (eco, name) = classify(&moves).expect("e4 should match");
+        let (eco, name, half_moves) = classify(&moves).expect("e4 should match");
         assert_eq!(eco, "B00");
         assert!(name.contains("King's Pawn"));
+        assert_eq!(half_moves, 1);
     }
 
     #[test]
     fn classify_finds_longest_prefix() {
         let moves = make_moves(&["e4", "e5", "Nf3", "Nc6", "Bb5"]);
-        let result = classify(&moves).unwrap();
-        assert_eq!(result.0, "C60");
-        assert!(result.1.contains("Ruy Lopez"));
+        let (eco, name, half_moves) = classify(&moves).unwrap();
+        assert_eq!(eco, "C60");
+        assert!(name.contains("Ruy Lopez"));
+        assert_eq!(half_moves, 5);
     }
 
     #[test]
@@ -132,12 +134,11 @@ mod tests {
 
     #[test]
     fn classify_falls_back_to_shorter_prefix() {
-        // "e4 e5 Nf3 Nc6 Bb5" is Ruy Lopez (C60), but adding a non-book move
-        // should still match the longest known prefix
         let moves = make_moves(&["e4", "e5", "Nf3", "Nc6", "Bb5", "a6", "Ba4", "Nf6", "Qe2"]);
-        let (eco, name) = classify(&moves).unwrap();
+        let (eco, name, half_moves) = classify(&moves).unwrap();
         assert!(name.contains("Ruy Lopez"));
         assert!(eco.starts_with('C'));
+        assert_eq!(half_moves, 9);
     }
 
     #[test]
@@ -149,8 +150,9 @@ mod tests {
     #[test]
     fn classify_from_pgn_string() {
         let parsed = crate::pgn::parse_pgn("1. e4 c5 *");
-        let (eco, name) = classify(&parsed).unwrap();
+        let (eco, name, half_moves) = classify(&parsed).unwrap();
         assert_eq!(eco, "B20");
         assert_eq!(name, "Sicilian Defense");
+        assert_eq!(half_moves, 2);
     }
 }

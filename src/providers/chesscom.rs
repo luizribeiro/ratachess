@@ -182,7 +182,7 @@ fn convert_raw_game(raw: &RawGame, username: &str) -> Option<Game> {
 
     let parsed = pgn::parse_pgn(pgn);
     let (eco_code, opening_name) = match opening::classify(&parsed) {
-        Some((eco, name)) => (Some(eco), Some(name)),
+        Some((eco, name, _)) => (Some(eco), Some(name)),
         None => (None, None),
     };
 
