@@ -55,6 +55,14 @@ fn board_coords(flipped: bool, visual_rank: u32, visual_file: u32) -> (usize, us
     }
 }
 
+fn rank_label(board_rank: usize) -> char {
+    (b'0' + (8 - board_rank) as u8) as char
+}
+
+fn file_label(board_file: usize) -> char {
+    (b'a' + board_file as u8) as char
+}
+
 pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Picker>) {
     let chunks = Layout::vertical([
         Constraint::Length(3),
@@ -98,6 +106,8 @@ fn board_layout(available: Rect, picker: Option<&Picker>) -> (u16, u16) {
 }
 
 const INFO_PANEL_WIDTH: u16 = 28;
+const RANK_LABEL_WIDTH: u16 = 3;
+const FILE_LABEL_HEIGHT: u16 = 1;
 
 fn draw_main_area(
     frame: &mut Frame,
@@ -113,8 +123,28 @@ fn draw_main_area(
     draw_analysis_panel(frame, left_rows[0], state, picker);
     draw_move_list_panel(frame, left_rows[1], state);
 
-    let (board_width, board_height) = board_layout(columns[1], picker);
-    let board_area = Rect::new(columns[1].x, columns[1].y, board_width, board_height);
+    let label_w = if picker.is_some() {
+        RANK_LABEL_WIDTH
+    } else {
+        0
+    };
+    let label_h = if picker.is_some() {
+        FILE_LABEL_HEIGHT
+    } else {
+        0
+    };
+    let board_avail = Rect {
+        width: columns[1].width.saturating_sub(label_w),
+        height: columns[1].height.saturating_sub(label_h),
+        ..columns[1]
+    };
+    let (board_width, board_height) = board_layout(board_avail, picker);
+    let board_area = Rect::new(
+        columns[1].x,
+        columns[1].y,
+        board_width + label_w,
+        board_height + label_h,
+    );
     draw_board_panel(frame, board_area, state, picker);
 }
 
@@ -146,6 +176,14 @@ fn draw_board_panel(
         frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
         return;
     };
+
+    let h_chunks =
+        Layout::horizontal([Constraint::Length(RANK_LABEL_WIDTH), Constraint::Min(1)]).split(area);
+    let rank_margin = h_chunks[0];
+    let v_chunks = Layout::vertical([Constraint::Min(1), Constraint::Length(FILE_LABEL_HEIGHT)])
+        .split(h_chunks[1]);
+    let squares_area = v_chunks[0];
+    let file_margin = v_chunks[1];
 
     let picker = picker.expect("picker must exist when board_image_state exists");
     let parsed_board = board::parse_fen_board(&fen);
@@ -179,7 +217,7 @@ fn draw_board_panel(
     for visual_rank in 0..8u16 {
         for visual_file in 0..8u16 {
             let idx = (visual_rank * 8 + visual_file) as usize;
-            let rect = square_rect(area, visual_rank, visual_file);
+            let rect = square_rect(squares_area, visual_rank, visual_file);
             let sq = &mut bis.squares[idx];
 
             let bg_color = Color::Rgb(sq.bg[0], sq.bg[1], sq.bg[2]);
@@ -193,6 +231,32 @@ fn draw_board_panel(
                 );
             }
         }
+    }
+
+    let label_style = Style::default().fg(Color::DarkGray);
+    for visual_rank in 0..8u32 {
+        let (board_rank, _) = board_coords(state.board_flipped, visual_rank, 0);
+        let rank_char = rank_label(board_rank);
+        let sq = square_rect(squares_area, visual_rank as u16, 0);
+        let label_rect = Rect::new(rank_margin.x, sq.y + sq.height / 2, rank_margin.width, 1);
+        frame.render_widget(
+            Paragraph::new(format!("{rank_char} "))
+                .style(label_style)
+                .alignment(ratatui::layout::Alignment::Right),
+            label_rect,
+        );
+    }
+    for visual_file in 0..8u32 {
+        let (_, board_file) = board_coords(state.board_flipped, 0, visual_file);
+        let file_char = file_label(board_file);
+        let sq = square_rect(squares_area, 0, visual_file as u16);
+        let label_rect = Rect::new(sq.x, file_margin.y, sq.width, 1);
+        frame.render_widget(
+            Paragraph::new(file_char.to_string())
+                .style(label_style)
+                .alignment(ratatui::layout::Alignment::Center),
+            label_rect,
+        );
     }
 }
 
@@ -928,5 +992,27 @@ mod tests {
     #[test]
     fn phase_transition_no_analysis_data() {
         assert_eq!(phase_transition_label(Some(GamePhase::Opening), None), None);
+    }
+
+    #[test]
+    fn rank_labels_top_to_bottom() {
+        assert_eq!(rank_label(0), '8');
+        assert_eq!(rank_label(7), '1');
+    }
+
+    #[test]
+    fn file_labels_left_to_right() {
+        assert_eq!(file_label(0), 'a');
+        assert_eq!(file_label(7), 'h');
+    }
+
+    #[test]
+    fn labels_correct_when_flipped() {
+        for visual in 0..8u32 {
+            let (rank, file) = board_coords(true, visual, visual);
+            let (rank_u, file_u) = board_coords(false, visual, visual);
+            assert_eq!(rank_label(rank), rank_label(7 - rank_u));
+            assert_eq!(file_label(file), file_label(7 - file_u));
+        }
     }
 }
