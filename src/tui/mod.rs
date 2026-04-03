@@ -61,7 +61,7 @@ fn run_inner(db_path: &str, renderer: BoardRenderer) -> io::Result<()> {
     result
 }
 
-const TICK_MS: u64 = 300;
+const TICK_MS: u64 = 200;
 
 fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
