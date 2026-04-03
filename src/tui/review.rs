@@ -44,13 +44,26 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     frame.render_widget(block, area);
 }
 
+fn board_layout(area_height: u16, picker: Option<&Picker>) -> (u16, u16) {
+    let Some(picker) = picker else {
+        return (28, 10);
+    };
+    let (char_w, char_h) = picker.font_size();
+    let board_rows = (area_height.saturating_sub(4)).min(32);
+    let sq_rows = board_rows / 8;
+    let sq_px = sq_rows as u32 * char_h as u32;
+    let sq_cols = sq_px.div_ceil(char_w as u32) as u16;
+    let board_cols = sq_cols * 8;
+    (board_cols + 1, sq_rows * 8)
+}
+
 fn draw_main_area(
     frame: &mut Frame,
     area: Rect,
     state: &mut GameReviewState,
     picker: Option<&Picker>,
 ) {
-    let (col_width, board_height) = if picker.is_some() { (42, 22) } else { (28, 10) };
+    let (col_width, board_height) = board_layout(area.height, picker);
     let columns =
         Layout::horizontal([Constraint::Length(col_width), Constraint::Min(20)]).split(area);
 
