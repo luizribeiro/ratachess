@@ -88,14 +88,35 @@ fn cmd_init() {
 
     let chesscom = prompt_line("Chess.com username", existing.chesscom_username.as_deref());
     let lichess = prompt_line("Lichess username", existing.lichess_username.as_deref());
+    let board_renderer = prompt_renderer(existing.board_renderer);
 
     let cfg = config::Config {
         chesscom_username: chesscom,
         lichess_username: lichess,
-        board_renderer: existing.board_renderer,
+        board_renderer,
     };
     config::save(&cfg).expect("failed to save config");
     println!("Config saved to {}", config::config_path().display());
+}
+
+fn prompt_renderer(current: config::BoardRenderer) -> config::BoardRenderer {
+    use std::io::Write;
+    print!("Board renderer (auto/unicode/image) [{current}]: ");
+    std::io::stdout().flush().expect("failed to flush stdout");
+
+    let mut input = String::new();
+    std::io::stdin()
+        .read_line(&mut input)
+        .expect("failed to read input");
+
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return current;
+    }
+    config::BoardRenderer::from_input(trimmed).unwrap_or_else(|| {
+        eprintln!("Unknown renderer '{trimmed}', keeping {current}");
+        current
+    })
 }
 
 fn cmd_sync() {

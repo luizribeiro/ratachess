@@ -21,6 +21,17 @@ impl fmt::Display for BoardRenderer {
     }
 }
 
+impl BoardRenderer {
+    pub fn from_input(input: &str) -> Option<BoardRenderer> {
+        match input.trim().to_lowercase().as_str() {
+            "auto" | "a" => Some(BoardRenderer::Auto),
+            "unicode" | "u" => Some(BoardRenderer::Unicode),
+            "image" | "i" => Some(BoardRenderer::Image),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct Config {
     pub chesscom_username: Option<String>,
@@ -139,6 +150,32 @@ mod tests {
         assert_eq!(BoardRenderer::Auto.to_string(), "auto");
         assert_eq!(BoardRenderer::Unicode.to_string(), "unicode");
         assert_eq!(BoardRenderer::Image.to_string(), "image");
+    }
+
+    #[test]
+    fn board_renderer_from_input_valid() {
+        assert_eq!(BoardRenderer::from_input("auto"), Some(BoardRenderer::Auto));
+        assert_eq!(BoardRenderer::from_input("a"), Some(BoardRenderer::Auto));
+        assert_eq!(
+            BoardRenderer::from_input("unicode"),
+            Some(BoardRenderer::Unicode)
+        );
+        assert_eq!(BoardRenderer::from_input("u"), Some(BoardRenderer::Unicode));
+        assert_eq!(
+            BoardRenderer::from_input("image"),
+            Some(BoardRenderer::Image)
+        );
+        assert_eq!(BoardRenderer::from_input("i"), Some(BoardRenderer::Image));
+        assert_eq!(
+            BoardRenderer::from_input("  Auto  "),
+            Some(BoardRenderer::Auto)
+        );
+    }
+
+    #[test]
+    fn board_renderer_from_input_invalid() {
+        assert_eq!(BoardRenderer::from_input("invalid"), None);
+        assert_eq!(BoardRenderer::from_input(""), None);
     }
 
     #[test]
