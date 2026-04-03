@@ -15,6 +15,46 @@ use crate::models::{
     AnalyzedMove, Color as ChessColor, GamePhase, GameResult, MoveClassification, ParsedMove,
 };
 
+pub fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
+    let fen = current_fen(state);
+    let last_uci = current_move_uci(state);
+    let parsed_board = board::parse_fen_board(&fen);
+    let highlights = last_uci
+        .as_deref()
+        .map(board::parse_uci_squares)
+        .unwrap_or_default();
+
+    let mut squares = Vec::with_capacity(64);
+    for visual_rank in 0..8u32 {
+        for visual_file in 0..8u32 {
+            let (board_rank, board_file) =
+                board_coords(state.board_flipped, visual_rank, visual_file);
+            let highlighted = highlights.contains(&(board_rank, board_file));
+            let bg = board::square_rgb(board_rank, board_file, highlighted);
+            let piece = parsed_board[board_rank][board_file];
+            let protocol = if piece != ' ' {
+                Some(picker.new_resize_protocol(board_image::tile_image(piece, bg)))
+            } else {
+                None
+            };
+            squares.push(SquareImage {
+                protocol,
+                piece,
+                bg,
+            });
+        }
+    }
+    state.board_image_state = Some(BoardImageState { squares });
+}
+
+fn board_coords(flipped: bool, visual_rank: u32, visual_file: u32) -> (usize, usize) {
+    if flipped {
+        (7 - visual_rank as usize, 7 - visual_file as usize)
+    } else {
+        (visual_rank as usize, visual_file as usize)
+    }
+}
+
 pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Picker>) {
     let chunks = Layout::vertical([
         Constraint::Length(3),
@@ -102,56 +142,32 @@ fn draw_board_panel(
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    if let Some(picker) = picker {
+    if let Some(ref mut bis) = state.board_image_state {
+        let picker = picker.expect("picker must exist when board_image_state exists");
         let parsed_board = board::parse_fen_board(&fen);
         let highlights = last_uci
             .as_deref()
             .map(board::parse_uci_squares)
             .unwrap_or_default();
 
-        let bis = state
-            .board_image_state
-            .get_or_insert_with(|| BoardImageState {
-                squares: Vec::with_capacity(64),
-            });
-
         for visual_rank in 0..8u32 {
             for visual_file in 0..8u32 {
                 let idx = (visual_rank * 8 + visual_file) as usize;
-                let board_rank = if state.board_flipped {
-                    7 - visual_rank as usize
-                } else {
-                    visual_rank as usize
-                };
-                let board_file = if state.board_flipped {
-                    7 - visual_file as usize
-                } else {
-                    visual_file as usize
-                };
-
+                let (board_rank, board_file) =
+                    board_coords(state.board_flipped, visual_rank, visual_file);
                 let highlighted = highlights.contains(&(board_rank, board_file));
                 let bg = board::square_rgb(board_rank, board_file, highlighted);
                 let piece = parsed_board[board_rank][board_file];
 
-                let protocol = if piece != ' ' {
-                    Some(board_image::tile_image(piece, bg))
-                } else {
-                    None
-                };
-
-                if idx < bis.squares.len() {
-                    let sq = &mut bis.squares[idx];
-                    if sq.piece != piece || sq.bg != bg {
-                        sq.protocol = protocol.map(|img| picker.new_resize_protocol(img));
-                        sq.piece = piece;
-                        sq.bg = bg;
-                    }
-                } else {
-                    bis.squares.push(SquareImage {
-                        protocol: protocol.map(|img| picker.new_resize_protocol(img)),
-                        piece,
-                        bg,
-                    });
+                let sq = &mut bis.squares[idx];
+                if sq.piece != piece || sq.bg != bg {
+                    sq.protocol = if piece != ' ' {
+                        Some(picker.new_resize_protocol(board_image::tile_image(piece, bg)))
+                    } else {
+                        None
+                    };
+                    sq.piece = piece;
+                    sq.bg = bg;
                 }
             }
         }
