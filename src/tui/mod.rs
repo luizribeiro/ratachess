@@ -324,6 +324,7 @@ mod tests {
             current_half_move: 5,
             board_flipped: false,
             board_image_state: None,
+            king_icons: None,
         });
 
         handle_review_input(&mut app, KeyCode::Char('g'));
@@ -341,6 +342,7 @@ mod tests {
             current_half_move: 3,
             board_flipped: false,
             board_image_state: None,
+            king_icons: None,
         });
 
         handle_review_input(&mut app, KeyCode::Char('G'));

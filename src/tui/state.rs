@@ -42,6 +42,12 @@ pub struct GameReviewState {
     pub current_half_move: usize,
     pub board_flipped: bool,
     pub board_image_state: Option<BoardImageState>,
+    pub king_icons: Option<KingIcons>,
+}
+
+pub struct KingIcons {
+    pub user: StatefulProtocol,
+    pub opp: StatefulProtocol,
 }
 
 pub struct BoardImageState {
@@ -128,6 +134,7 @@ impl App {
             current_half_move: 0,
             board_flipped,
             board_image_state: None,
+            king_icons: None,
         });
         self.screen = Screen::GameReview;
     }

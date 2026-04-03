@@ -109,8 +109,8 @@ fn draw_main_area(
         Layout::horizontal([Constraint::Length(INFO_PANEL_WIDTH), Constraint::Min(20)]).split(area);
 
     let left_rows =
-        Layout::vertical([Constraint::Length(12), Constraint::Min(1)]).split(columns[0]);
-    draw_analysis_panel(frame, left_rows[0], state);
+        Layout::vertical([Constraint::Length(11), Constraint::Min(1)]).split(columns[0]);
+    draw_analysis_panel(frame, left_rows[0], state, picker);
     draw_move_list_panel(frame, left_rows[1], state);
 
     let (board_width, board_height) = board_layout(columns[1], picker);
@@ -302,13 +302,18 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
     frame.render_widget(paragraph, inner);
 }
 
-fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+fn draw_analysis_panel(
+    frame: &mut Frame,
+    area: Rect,
+    state: &mut GameReviewState,
+    picker: Option<&Picker>,
+) {
     let block = Block::default().borders(Borders::RIGHT | Borders::BOTTOM);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
     let rows = Layout::vertical([
-        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
@@ -318,30 +323,76 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     .split(inner);
 
     let game = &state.game;
-    let king_span = |color: ChessColor| -> Span<'static> {
-        let (fg, bg) = match color {
-            ChessColor::White => (Color::Rgb(255, 255, 220), board::DARK_SQUARE),
-            ChessColor::Black => (Color::Rgb(30, 30, 30), board::LIGHT_SQUARE),
-        };
-        Span::styled(
-            " ♚ ",
-            Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD),
-        )
-    };
-    let opp_color = match game.user_color {
-        ChessColor::White => ChessColor::Black,
-        ChessColor::Black => ChessColor::White,
+    let (user_piece, user_bg, opp_piece, opp_bg) = match game.user_color {
+        ChessColor::White => ('K', board::DARK_RGB, 'k', board::LIGHT_RGB),
+        ChessColor::Black => ('k', board::LIGHT_RGB, 'K', board::DARK_RGB),
     };
 
-    let icon_gap = (rows[0].width as usize).saturating_sub(2 + 3 + 3 + 2);
-    let icons_line = Line::from(vec![
-        Span::raw("  "),
-        king_span(game.user_color),
-        Span::raw(" ".repeat(icon_gap)),
-        king_span(opp_color),
-        Span::raw("  "),
-    ]);
-    frame.render_widget(Paragraph::new(icons_line), rows[0]);
+    let icon_w = 4u16;
+    let user_rect = Rect::new(rows[0].x + 1, rows[0].y, icon_w, rows[0].height);
+    let opp_rect = Rect::new(
+        rows[0].x + rows[0].width - 1 - icon_w,
+        rows[0].y,
+        icon_w,
+        rows[0].height,
+    );
+
+    if let Some(picker) = picker {
+        if state.king_icons.is_none() {
+            use super::state::KingIcons;
+            state.king_icons = Some(KingIcons {
+                user: picker.new_resize_protocol(board_image::tile_image(user_piece, user_bg)),
+                opp: picker.new_resize_protocol(board_image::tile_image(opp_piece, opp_bg)),
+            });
+        }
+        if let Some(ref mut icons) = state.king_icons {
+            let user_bg_color = Color::Rgb(user_bg[0], user_bg[1], user_bg[2]);
+            frame.render_widget(
+                Block::default().style(Style::default().bg(user_bg_color)),
+                user_rect,
+            );
+            frame.render_stateful_widget(
+                StatefulImage::default().resize(Resize::Fit(None)),
+                user_rect,
+                &mut icons.user,
+            );
+
+            let opp_bg_color = Color::Rgb(opp_bg[0], opp_bg[1], opp_bg[2]);
+            frame.render_widget(
+                Block::default().style(Style::default().bg(opp_bg_color)),
+                opp_rect,
+            );
+            frame.render_stateful_widget(
+                StatefulImage::default().resize(Resize::Fit(None)),
+                opp_rect,
+                &mut icons.opp,
+            );
+        }
+    } else {
+        let king_span = |piece: char, bg: [u8; 3]| -> Span<'static> {
+            let fg = if piece.is_uppercase() {
+                Color::Rgb(255, 255, 220)
+            } else {
+                Color::Rgb(30, 30, 30)
+            };
+            Span::styled(
+                " ♚ ",
+                Style::default()
+                    .fg(fg)
+                    .bg(Color::Rgb(bg[0], bg[1], bg[2]))
+                    .add_modifier(Modifier::BOLD),
+            )
+        };
+        let icon_gap = (rows[0].width as usize).saturating_sub(2 + 3 + 3 + 2);
+        let icons_line = Line::from(vec![
+            Span::raw("  "),
+            king_span(user_piece, user_bg),
+            Span::raw(" ".repeat(icon_gap)),
+            king_span(opp_piece, opp_bg),
+            Span::raw("  "),
+        ]);
+        frame.render_widget(Paragraph::new(icons_line), rows[0]);
+    }
 
     let name_left = format!("  You ({})", game.user_rating);
     let name_right = format!("({}) Opp  ", game.opponent_rating);
@@ -449,13 +500,6 @@ fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
                 am.classification.as_str().to_string(),
                 Style::default().fg(cls_color).add_modifier(Modifier::BOLD),
             ),
-        ]));
-
-        lines.push(Line::raw(""));
-
-        lines.push(Line::from(vec![
-            Span::styled("  Phase: ", Style::default().fg(Color::DarkGray)),
-            Span::raw(am.phase.as_str().to_string()),
         ]));
     } else {
         lines.push(Line::from(Span::styled(

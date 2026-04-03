@@ -31,9 +31,6 @@ pub(super) const DARK_RGB: [u8; 3] = [181, 136, 99];
 pub(super) const HIGHLIGHT_LIGHT_RGB: [u8; 3] = [205, 210, 106];
 pub(super) const HIGHLIGHT_DARK_RGB: [u8; 3] = [170, 162, 58];
 
-pub const LIGHT_SQUARE: Color = Color::Rgb(LIGHT_RGB[0], LIGHT_RGB[1], LIGHT_RGB[2]);
-pub const DARK_SQUARE: Color = Color::Rgb(DARK_RGB[0], DARK_RGB[1], DARK_RGB[2]);
-
 pub(super) fn square_rgb(rank: usize, file: usize, highlighted: bool) -> [u8; 3] {
     match (highlighted, (rank + file).is_multiple_of(2)) {
         (true, true) => HIGHLIGHT_LIGHT_RGB,
