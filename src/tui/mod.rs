@@ -13,11 +13,10 @@ use ratatui::{
     crossterm::event::{self, Event, KeyCode, KeyEventKind},
 };
 
-use crate::config::BoardRenderer;
 use state::{App, Screen};
 
-pub fn run(db_path: &str, renderer: BoardRenderer) -> ! {
-    let result = run_inner(db_path, renderer);
+pub fn run(db_path: &str) -> ! {
+    let result = run_inner(db_path);
     match result {
         Ok(()) => std::process::exit(0),
         Err(e) => {
@@ -35,23 +34,12 @@ fn install_panic_hook() {
     }));
 }
 
-fn run_inner(db_path: &str, renderer: BoardRenderer) -> io::Result<()> {
+fn run_inner(db_path: &str) -> io::Result<()> {
     install_panic_hook();
 
-    let picker = match renderer {
-        BoardRenderer::Auto => {
-            std::thread::spawn(board_image::warm_cache);
-            ratatui_image::picker::Picker::from_query_stdio().ok()
-        }
-        BoardRenderer::Unicode => None,
-        BoardRenderer::Image => {
-            std::thread::spawn(board_image::warm_cache);
-            let picker = ratatui_image::picker::Picker::from_query_stdio().map_err(|e| {
-                io::Error::other(format!("terminal does not support image rendering: {e}"))
-            })?;
-            Some(picker)
-        }
-    };
+    let picker = ratatui_image::picker::Picker::from_query_stdio()
+        .map_err(|e| io::Error::other(format!("terminal does not support image rendering: {e}")))?;
+    std::thread::spawn(board_image::warm_cache);
 
     let conn = crate::db::open(db_path).map_err(io::Error::other)?;
     let mut app = App::new(conn, picker)?;
@@ -67,15 +55,13 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| draw(frame, app))?;
 
-        let needs_build = app.picker.is_some()
-            && app
-                .review_state
-                .as_ref()
-                .is_some_and(|s| s.board_image_state.is_none());
+        let needs_build = app
+            .review_state
+            .as_ref()
+            .is_some_and(|s| s.board_image_state.is_none());
         if needs_build {
-            let picker = app.picker.as_ref().unwrap();
             let state = app.review_state.as_mut().unwrap();
-            review::build_board_image(state, picker);
+            review::build_board_image(state, &app.picker);
             continue;
         }
 
@@ -109,7 +95,7 @@ fn draw(frame: &mut Frame, app: &mut App) {
         Screen::GamesList => games::draw(frame, app),
         Screen::GameReview => {
             if let Some(ref mut state) = app.review_state {
-                review::draw(frame, state, app.picker.as_ref());
+                review::draw(frame, state, &app.picker);
             }
         }
     }
@@ -268,7 +254,8 @@ mod tests {
 
     fn test_app() -> App {
         let conn = crate::db::open(":memory:").unwrap();
-        App::new(conn, None).unwrap()
+        let picker = ratatui_image::picker::Picker::from_fontsize((8, 16));
+        App::new(conn, picker).unwrap()
     }
 
     #[test]

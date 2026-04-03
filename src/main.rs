@@ -52,17 +52,9 @@ fn main() {
         } => cmd_analyze(depth, limit, time_class.as_deref(), workers, force),
         Command::Report { kind } => cmd_report(kind),
         Command::Status => cmd_status(),
-        Command::Tui { unicode, image } => {
-            let cfg = config::load().ok().unwrap_or_default();
-            let renderer = if unicode {
-                config::BoardRenderer::Unicode
-            } else if image {
-                config::BoardRenderer::Image
-            } else {
-                cfg.board_renderer
-            };
+        Command::Tui => {
             let db_path = config::db_path();
-            tui::run(db_path.to_str().expect("non-UTF-8 config path"), renderer)
+            tui::run(db_path.to_str().expect("non-UTF-8 config path"))
         }
     }
 }
@@ -88,35 +80,12 @@ fn cmd_init() {
 
     let chesscom = prompt_line("Chess.com username", existing.chesscom_username.as_deref());
     let lichess = prompt_line("Lichess username", existing.lichess_username.as_deref());
-    let board_renderer = prompt_renderer(existing.board_renderer);
-
     let cfg = config::Config {
         chesscom_username: chesscom,
         lichess_username: lichess,
-        board_renderer,
     };
     config::save(&cfg).expect("failed to save config");
     println!("Config saved to {}", config::config_path().display());
-}
-
-fn prompt_renderer(current: config::BoardRenderer) -> config::BoardRenderer {
-    use std::io::Write;
-    print!("Board renderer (auto/unicode/image) [{current}]: ");
-    std::io::stdout().flush().expect("failed to flush stdout");
-
-    let mut input = String::new();
-    std::io::stdin()
-        .read_line(&mut input)
-        .expect("failed to read input");
-
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return current;
-    }
-    config::BoardRenderer::from_input(trimmed).unwrap_or_else(|| {
-        eprintln!("Unknown renderer '{trimmed}', keeping {current}");
-        current
-    })
 }
 
 fn cmd_sync() {

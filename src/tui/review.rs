@@ -2,7 +2,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::{Line, Span, Text},
+    text::{Line, Span},
     widgets::{Block, Borders, Paragraph, Wrap},
 };
 use ratatui_image::picker::Picker;
@@ -64,17 +64,14 @@ fn file_label(board_file: usize) -> char {
     (b'a' + board_file as u8) as char
 }
 
-pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Picker>) {
+pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: &Picker) {
     let chunks = Layout::vertical([Constraint::Min(10), Constraint::Length(1)]).split(frame.area());
 
     draw_main_area(frame, chunks[0], state, picker);
     draw_footer(frame, chunks[1]);
 }
 
-fn board_layout(available: Rect, picker: Option<&Picker>) -> (u16, u16) {
-    let Some(picker) = picker else {
-        return (28, 10);
-    };
+fn board_layout(available: Rect, picker: &Picker) -> (u16, u16) {
     let (char_w, char_h) = picker.font_size();
     let max_sq_rows_from_height = available.height / 8;
     let max_sq_rows_from_width =
@@ -88,12 +85,7 @@ const INFO_PANEL_WIDTH: u16 = 28;
 const RANK_LABEL_WIDTH: u16 = 3;
 const FILE_LABEL_HEIGHT: u16 = 1;
 
-fn draw_main_area(
-    frame: &mut Frame,
-    area: Rect,
-    state: &mut GameReviewState,
-    picker: Option<&Picker>,
-) {
+fn draw_main_area(frame: &mut Frame, area: Rect, state: &mut GameReviewState, picker: &Picker) {
     let columns =
         Layout::horizontal([Constraint::Length(INFO_PANEL_WIDTH), Constraint::Min(20)]).split(area);
 
@@ -102,27 +94,17 @@ fn draw_main_area(
     draw_analysis_panel(frame, left_rows[0], state, picker);
     draw_move_list_panel(frame, left_rows[1], state);
 
-    let label_w = if picker.is_some() {
-        RANK_LABEL_WIDTH
-    } else {
-        0
-    };
-    let label_h = if picker.is_some() {
-        FILE_LABEL_HEIGHT
-    } else {
-        0
-    };
     let board_avail = Rect {
-        width: columns[1].width.saturating_sub(label_w),
-        height: columns[1].height.saturating_sub(label_h),
+        width: columns[1].width.saturating_sub(RANK_LABEL_WIDTH),
+        height: columns[1].height.saturating_sub(FILE_LABEL_HEIGHT),
         ..columns[1]
     };
     let (board_width, board_height) = board_layout(board_avail, picker);
     let board_area = Rect::new(
         columns[1].x,
         columns[1].y,
-        board_width + label_w,
-        board_height + label_h,
+        board_width + RANK_LABEL_WIDTH,
+        board_height + FILE_LABEL_HEIGHT,
     );
     draw_board_panel(frame, board_area, state, picker);
 }
@@ -141,24 +123,12 @@ fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
     )
 }
 
-fn draw_board_panel(
-    frame: &mut Frame,
-    area: Rect,
-    state: &mut GameReviewState,
-    picker: Option<&Picker>,
-) {
+fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, picker: &Picker) {
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
     let highlight_colors = current_highlight_colors(state);
 
     let Some(ref mut bis) = state.board_image_state else {
-        let board_lines = board::render_board(
-            &fen,
-            state.board_flipped,
-            last_uci.as_deref(),
-            highlight_colors,
-        );
-        frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
         return;
     };
 
@@ -170,7 +140,6 @@ fn draw_board_panel(
     let squares_area = v_chunks[0];
     let file_margin = v_chunks[1];
 
-    let picker = picker.expect("picker must exist when board_image_state exists");
     let parsed_board = board::parse_fen_board(&fen);
     let highlights = last_uci
         .as_deref()
@@ -379,7 +348,7 @@ fn draw_analysis_panel(
     frame: &mut Frame,
     area: Rect,
     state: &mut GameReviewState,
-    picker: Option<&Picker>,
+    picker: &Picker,
 ) {
     let block = Block::default().borders(Borders::RIGHT | Borders::BOTTOM);
     let inner = block.inner(area);
@@ -410,88 +379,48 @@ fn draw_analysis_panel(
         rows[0].height,
     );
 
-    if let Some(picker) = picker {
-        if state.king_icons.is_none() {
-            use super::state::KingIcons;
-            state.king_icons = Some(KingIcons {
-                user: picker.new_resize_protocol(board_image::tile_image(user_piece, user_bg)),
-                opp: picker.new_resize_protocol(board_image::tile_image(opp_piece, opp_bg)),
-            });
-        }
-        if let Some(ref mut icons) = state.king_icons {
-            let user_bg_color = Color::Rgb(user_bg[0], user_bg[1], user_bg[2]);
-            frame.render_widget(
-                Block::default().style(Style::default().bg(user_bg_color)),
-                user_rect,
-            );
-            frame.render_stateful_widget(
-                StatefulImage::default().resize(Resize::Fit(None)),
-                user_rect,
-                &mut icons.user,
-            );
-
-            let opp_bg_color = Color::Rgb(opp_bg[0], opp_bg[1], opp_bg[2]);
-            frame.render_widget(
-                Block::default().style(Style::default().bg(opp_bg_color)),
-                opp_rect,
-            );
-            frame.render_stateful_widget(
-                StatefulImage::default().resize(Resize::Fit(None)),
-                opp_rect,
-                &mut icons.opp,
-            );
-        }
-        let tc_widget = Paragraph::new(vec![
-            Line::from(Span::styled(
-                game.time_class.as_str(),
-                Style::default().fg(Color::DarkGray),
-            )),
-            Line::from(Span::styled(
-                game.time_control.as_str(),
-                Style::default().fg(Color::DarkGray),
-            )),
-        ])
-        .alignment(ratatui::layout::Alignment::Center);
-        frame.render_widget(tc_widget, rows[0]);
-    } else {
-        let king_span = |piece: char, bg: [u8; 3]| -> Span<'static> {
-            let fg = if piece.is_uppercase() {
-                Color::Rgb(255, 255, 220)
-            } else {
-                Color::Rgb(30, 30, 30)
-            };
-            Span::styled(
-                " ♚ ",
-                Style::default()
-                    .fg(fg)
-                    .bg(Color::Rgb(bg[0], bg[1], bg[2]))
-                    .add_modifier(Modifier::BOLD),
-            )
-        };
-        let tc_label = game.time_class.as_str();
-        let tc_len = tc_label.len();
-        let total_content = 2 + 3 + tc_len + 3 + 2;
-        let icon_gap = (rows[0].width as usize).saturating_sub(total_content);
-        let left_pad = icon_gap / 2;
-        let right_pad = icon_gap - left_pad;
-        let icons_para = Paragraph::new(vec![
-            Line::from(vec![
-                Span::raw("  "),
-                king_span(user_piece, user_bg),
-                Span::raw(" ".repeat(left_pad)),
-                Span::styled(tc_label, Style::default().fg(Color::DarkGray)),
-                Span::raw(" ".repeat(right_pad)),
-                king_span(opp_piece, opp_bg),
-                Span::raw("  "),
-            ]),
-            Line::from(Span::styled(
-                game.time_control.as_str(),
-                Style::default().fg(Color::DarkGray),
-            ))
-            .alignment(ratatui::layout::Alignment::Center),
-        ]);
-        frame.render_widget(icons_para, rows[0]);
+    if state.king_icons.is_none() {
+        use super::state::KingIcons;
+        state.king_icons = Some(KingIcons {
+            user: picker.new_resize_protocol(board_image::tile_image(user_piece, user_bg)),
+            opp: picker.new_resize_protocol(board_image::tile_image(opp_piece, opp_bg)),
+        });
     }
+    if let Some(ref mut icons) = state.king_icons {
+        let user_bg_color = Color::Rgb(user_bg[0], user_bg[1], user_bg[2]);
+        frame.render_widget(
+            Block::default().style(Style::default().bg(user_bg_color)),
+            user_rect,
+        );
+        frame.render_stateful_widget(
+            StatefulImage::default().resize(Resize::Fit(None)),
+            user_rect,
+            &mut icons.user,
+        );
+
+        let opp_bg_color = Color::Rgb(opp_bg[0], opp_bg[1], opp_bg[2]);
+        frame.render_widget(
+            Block::default().style(Style::default().bg(opp_bg_color)),
+            opp_rect,
+        );
+        frame.render_stateful_widget(
+            StatefulImage::default().resize(Resize::Fit(None)),
+            opp_rect,
+            &mut icons.opp,
+        );
+    }
+    let tc_widget = Paragraph::new(vec![
+        Line::from(Span::styled(
+            game.time_class.as_str(),
+            Style::default().fg(Color::DarkGray),
+        )),
+        Line::from(Span::styled(
+            game.time_control.as_str(),
+            Style::default().fg(Color::DarkGray),
+        )),
+    ])
+    .alignment(ratatui::layout::Alignment::Center);
+    frame.render_widget(tc_widget, rows[0]);
 
     let name_left = format!("  You ({})", game.user_rating);
     let name_right = format!("({}) Opp  ", game.opponent_rating);

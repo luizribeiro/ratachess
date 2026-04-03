@@ -22,7 +22,7 @@ pub struct App {
     pub conn: Connection,
     pub should_quit: bool,
     pub pending_g: bool,
-    pub picker: Option<Picker>,
+    pub picker: Picker,
 }
 
 pub struct GamesListState {
@@ -63,7 +63,7 @@ pub struct SquareImage {
 }
 
 impl App {
-    pub fn new(conn: Connection, picker: Option<Picker>) -> io::Result<Self> {
+    pub fn new(conn: Connection, picker: Picker) -> io::Result<Self> {
         let stats = db::get_stats(&conn).map_err(io::Error::other)?;
         let games = db::get_all_games(&conn, None, None).map_err(io::Error::other)?;
 
