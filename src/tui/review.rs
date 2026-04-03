@@ -743,8 +743,8 @@ fn phase_transition_label(
 }
 
 const LEFT_DECORATOR: &str = " ── ";
-const RIGHT_DECORATOR: &str = " ──";
-const DECORATOR_OVERHEAD: usize = 7; // LEFT_DECORATOR (4 cols) + RIGHT_DECORATOR (3 cols)
+const RIGHT_DECORATOR: &str = " ── ";
+const DECORATOR_OVERHEAD: usize = 8; // LEFT_DECORATOR (4 cols) + RIGHT_DECORATOR (4 cols)
 const PAUSE_TICKS: usize = 4;
 
 fn decorated_label_line(content: &str, width: usize) -> Line<'static> {
@@ -1099,8 +1099,8 @@ mod tests {
     fn opening_label_short_right_aligned() {
         let line = opening_label_line("Italian", 16, 0, 25);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        // 25 - 7 (overhead) - 7 (label) = 11 spaces of padding
-        assert_eq!(text, " ── Italian            ──");
+        // 25 - 8 (overhead) - 7 (label) = 10 spaces of padding
+        assert_eq!(text, " ── Italian           ── ");
         assert_eq!(text.chars().count(), 25);
     }
 
@@ -1111,7 +1111,7 @@ mod tests {
         let width = max_w + DECORATOR_OVERHEAD;
         let line = opening_label_line(label, max_w, 0, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, " ── Queen's Gamb ──");
+        assert_eq!(text, " ── Queen's Gamb ── ");
     }
 
     #[test]
@@ -1123,10 +1123,10 @@ mod tests {
         let slice = |off: usize| -> String { label.chars().skip(off).take(max_w).collect() };
         let line = opening_label_line(label, max_w, PAUSE_TICKS + 5, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, format!(" ── {} ──", slice(5)));
+        assert_eq!(text, format!(" ── {} ── ", slice(5)));
         let line_end = opening_label_line(label, max_w, PAUSE_TICKS + excess, width);
         let text_end: String = line_end.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text_end, format!(" ── {} ──", slice(excess)));
+        assert_eq!(text_end, format!(" ── {} ── ", slice(excess)));
     }
 
     #[test]
@@ -1140,10 +1140,10 @@ mod tests {
         let tick = 2 * PAUSE_TICKS + excess;
         let line = opening_label_line(label, max_w, tick, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, format!(" ── {} ──", slice(excess - 1)));
+        assert_eq!(text, format!(" ── {} ── ", slice(excess - 1)));
         let line_wrap = opening_label_line(label, max_w, cycle - 1, width);
         let text_wrap: String = line_wrap.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text_wrap, format!(" ── {} ──", slice(0)));
+        assert_eq!(text_wrap, format!(" ── {} ── ", slice(0)));
     }
 
     #[test]
