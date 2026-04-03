@@ -23,14 +23,15 @@ pub(super) fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
         .as_deref()
         .map(board::parse_uci_squares)
         .unwrap_or_default();
+    let highlight_colors = current_highlight_colors(state);
 
     let mut squares = Vec::with_capacity(64);
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {
             let (board_rank, board_file) =
                 board_coords(state.board_flipped, visual_rank, visual_file);
-            let highlighted = highlights.contains(&(board_rank, board_file));
-            let bg = board::square_rgb(board_rank, board_file, highlighted);
+            let bg =
+                board::resolve_square_bg(board_rank, board_file, &highlights, highlight_colors);
             let piece = parsed_board[board_rank][board_file];
             let protocol = if piece != ' ' {
                 Some(picker.new_resize_protocol(board_image::tile_image(piece, bg)))
@@ -148,9 +149,15 @@ fn draw_board_panel(
 ) {
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
+    let highlight_colors = current_highlight_colors(state);
 
     let Some(ref mut bis) = state.board_image_state else {
-        let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
+        let board_lines = board::render_board(
+            &fen,
+            state.board_flipped,
+            last_uci.as_deref(),
+            highlight_colors,
+        );
         frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
         return;
     };
@@ -175,8 +182,8 @@ fn draw_board_panel(
             let idx = (visual_rank * 8 + visual_file) as usize;
             let (board_rank, board_file) =
                 board_coords(state.board_flipped, visual_rank, visual_file);
-            let highlighted = highlights.contains(&(board_rank, board_file));
-            let bg = board::square_rgb(board_rank, board_file, highlighted);
+            let bg =
+                board::resolve_square_bg(board_rank, board_file, &highlights, highlight_colors);
             let piece = parsed_board[board_rank][board_file];
 
             let sq = &mut bis.squares[idx];
@@ -689,6 +696,15 @@ fn draw_footer(frame: &mut Frame, area: Rect) {
         Span::raw(" quit"),
     ]);
     frame.render_widget(Paragraph::new(line), area);
+}
+
+fn current_highlight_colors(state: &GameReviewState) -> ([u8; 3], [u8; 3]) {
+    if state.current_half_move == 0 {
+        return board::highlight_rgb(None);
+    }
+    let pm = &state.parsed_moves[state.current_half_move - 1];
+    let cls = find_classification(state, pm.move_number, pm.color);
+    board::highlight_rgb(cls)
 }
 
 fn current_move_uci(state: &GameReviewState) -> Option<String> {

@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
 
 use super::board;
+use crate::models::MoveClassification;
 
 const SQUARE_SIZE: u32 = 180;
 
@@ -36,12 +37,25 @@ static TILES: LazyLock<HashMap<(char, [u8; 3]), RgbaImage>> = LazyLock::new(|| {
         })
         .collect();
 
-    let bg_colors = [
-        board::LIGHT_RGB,
-        board::DARK_RGB,
-        board::HIGHLIGHT_LIGHT_RGB,
-        board::HIGHLIGHT_DARK_RGB,
+    let classifications: [Option<MoveClassification>; 7] = [
+        None,
+        Some(MoveClassification::Best),
+        Some(MoveClassification::Excellent),
+        Some(MoveClassification::Good),
+        Some(MoveClassification::Inaccuracy),
+        Some(MoveClassification::Mistake),
+        Some(MoveClassification::Blunder),
     ];
+    let mut bg_colors = vec![board::LIGHT_RGB, board::DARK_RGB];
+    for cls in &classifications {
+        let (light, dark) = board::highlight_rgb(*cls);
+        if !bg_colors.contains(&light) {
+            bg_colors.push(light);
+        }
+        if !bg_colors.contains(&dark) {
+            bg_colors.push(dark);
+        }
+    }
 
     let mut tiles = HashMap::new();
     for &bg in &bg_colors {
@@ -88,8 +102,12 @@ fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> 
                 visual_file as usize
             };
 
-            let highlighted = highlights.contains(&(board_rank, board_file));
-            let bg = board::square_rgb(board_rank, board_file, highlighted);
+            let bg = board::resolve_square_bg(
+                board_rank,
+                board_file,
+                &highlights,
+                board::highlight_rgb(None),
+            );
             let piece = parsed_board[board_rank][board_file];
             let tile = &TILES[&(piece, bg)];
 
@@ -107,7 +125,7 @@ fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::board::{DARK_RGB, HIGHLIGHT_DARK_RGB, HIGHLIGHT_LIGHT_RGB, LIGHT_RGB};
+    use super::board::{DARK_RGB, LIGHT_RGB, highlight_rgb};
     use super::*;
 
     const STARTING_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -147,29 +165,33 @@ mod tests {
 
     #[test]
     fn highlighted_squares_use_highlight_colors() {
+        let (hl_light, _) = highlight_rgb(None);
         let img = render_board_image(EMPTY_FEN, false, Some("e2e4")).to_rgba8();
 
         let px_e2 = img.get_pixel(4 * SQUARE_SIZE, 6 * SQUARE_SIZE);
-        assert_eq!([px_e2[0], px_e2[1], px_e2[2]], HIGHLIGHT_LIGHT_RGB);
+        assert_eq!([px_e2[0], px_e2[1], px_e2[2]], hl_light);
 
         let px_e4 = img.get_pixel(4 * SQUARE_SIZE, 4 * SQUARE_SIZE);
-        assert_eq!([px_e4[0], px_e4[1], px_e4[2]], HIGHLIGHT_LIGHT_RGB);
+        assert_eq!([px_e4[0], px_e4[1], px_e4[2]], hl_light);
     }
 
     #[test]
     fn highlighted_squares_correct_when_flipped() {
+        let (hl_light, hl_dark) = highlight_rgb(None);
         let img = render_board_image(EMPTY_FEN, true, Some("a1a2")).to_rgba8();
 
         let a1_px = img.get_pixel(7 * SQUARE_SIZE, 0);
-        assert_eq!([a1_px[0], a1_px[1], a1_px[2]], HIGHLIGHT_DARK_RGB);
+        assert_eq!([a1_px[0], a1_px[1], a1_px[2]], hl_dark);
 
         let a2_px = img.get_pixel(7 * SQUARE_SIZE, SQUARE_SIZE);
-        assert_eq!([a2_px[0], a2_px[1], a2_px[2]], HIGHLIGHT_LIGHT_RGB);
+        assert_eq!([a2_px[0], a2_px[1], a2_px[2]], hl_light);
     }
 
     #[test]
     fn tile_cache_has_all_combinations() {
-        assert_eq!(TILES.len(), PIECE_CHARS.len() * 4);
+        // 2 base + 4 unique highlight pairs (default + inaccuracy/mistake/blunder) × 2 = 10
+        let expected_bgs = 10;
+        assert_eq!(TILES.len(), PIECE_CHARS.len() * expected_bgs);
         for tile in TILES.values() {
             assert_eq!((tile.width(), tile.height()), (SQUARE_SIZE, SQUARE_SIZE));
         }
