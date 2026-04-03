@@ -5,8 +5,8 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Block, Borders, Paragraph, Wrap},
 };
-use ratatui_image::StatefulImage;
 use ratatui_image::picker::Picker;
+use ratatui_image::{Resize, StatefulImage};
 
 use super::state::{BoardImageState, GameReviewState, SquareImage};
 use super::widgets;
@@ -136,7 +136,7 @@ fn draw_board_panel(
                     sq_h,
                 );
                 frame.render_stateful_widget(
-                    StatefulImage::default(),
+                    StatefulImage::default().resize(Resize::Crop(None)),
                     rect,
                     &mut bis.squares[idx].protocol,
                 );
