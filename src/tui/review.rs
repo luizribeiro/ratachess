@@ -167,7 +167,7 @@ fn draw_board_panel(
 
                 if let Some(ref mut protocol) = sq.protocol {
                     frame.render_stateful_widget(
-                        StatefulImage::default().resize(Resize::Crop(None)),
+                        StatefulImage::default().resize(Resize::Fit(None)),
                         rect,
                         protocol,
                     );

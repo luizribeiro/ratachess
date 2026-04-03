@@ -5,7 +5,7 @@ use image::{DynamicImage, Rgba, RgbaImage, imageops};
 
 use super::board;
 
-const SQUARE_SIZE: u32 = 60;
+const SQUARE_SIZE: u32 = 180;
 
 const PIECE_CHARS: [char; 13] = [
     'K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p', ' ',
@@ -112,8 +112,9 @@ mod tests {
     #[test]
     fn board_image_dimensions() {
         let img = render_board_image(STARTING_FEN, false, None);
-        assert_eq!(img.width(), 480);
-        assert_eq!(img.height(), 480);
+        let expected = SQUARE_SIZE * 8;
+        assert_eq!(img.width(), expected);
+        assert_eq!(img.height(), expected);
     }
 
     #[test]
@@ -166,7 +167,7 @@ mod tests {
     fn tile_cache_has_all_combinations() {
         assert_eq!(TILES.len(), PIECE_CHARS.len() * 4);
         for tile in TILES.values() {
-            assert_eq!((tile.width(), tile.height()), (60, 60));
+            assert_eq!((tile.width(), tile.height()), (SQUARE_SIZE, SQUARE_SIZE));
         }
     }
 }
