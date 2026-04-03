@@ -64,21 +64,10 @@ fn file_label(board_file: usize) -> char {
 }
 
 pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Picker>) {
-    let chunks = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(10),
-        Constraint::Length(1),
-    ])
-    .split(frame.area());
+    let chunks = Layout::vertical([Constraint::Min(10), Constraint::Length(1)]).split(frame.area());
 
-    draw_header(frame, chunks[0]);
-    draw_main_area(frame, chunks[1], state, picker);
-    draw_footer(frame, chunks[2]);
-}
-
-fn draw_header(frame: &mut Frame, area: Rect) {
-    let block = Block::default().borders(Borders::BOTTOM);
-    frame.render_widget(block, area);
+    draw_main_area(frame, chunks[0], state, picker);
+    draw_footer(frame, chunks[1]);
 }
 
 fn board_layout(available: Rect, picker: Option<&Picker>) -> (u16, u16) {
