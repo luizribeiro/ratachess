@@ -103,16 +103,18 @@ fn draw_main_area(
     state: &mut GameReviewState,
     picker: Option<&Picker>,
 ) {
-    let (col_width, board_height) = board_layout(area.height, picker);
+    let (board_width, board_height) = board_layout(area.height, picker);
     let columns =
-        Layout::horizontal([Constraint::Length(col_width), Constraint::Min(20)]).split(area);
+        Layout::horizontal([Constraint::Min(20), Constraint::Length(board_width)]).split(area);
 
     let left_rows =
-        Layout::vertical([Constraint::Length(board_height), Constraint::Min(1)]).split(columns[0]);
+        Layout::vertical([Constraint::Length(12), Constraint::Min(1)]).split(columns[0]);
+    draw_analysis_panel(frame, left_rows[0], state);
+    draw_move_list_panel(frame, left_rows[1], state);
 
-    draw_board_panel(frame, left_rows[0], state, picker);
-    draw_analysis_panel(frame, left_rows[1], state);
-    draw_move_list_panel(frame, columns[1], state);
+    let right_rows =
+        Layout::vertical([Constraint::Length(board_height), Constraint::Min(0)]).split(columns[1]);
+    draw_board_panel(frame, right_rows[0], state, picker);
 }
 
 fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
@@ -137,10 +139,6 @@ fn draw_board_panel(
 ) {
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
-
-    let block = Block::default().borders(Borders::RIGHT);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
 
     if let Some(ref mut bis) = state.board_image_state {
         let picker = picker.expect("picker must exist when board_image_state exists");
@@ -175,7 +173,7 @@ fn draw_board_panel(
         for visual_rank in 0..8u16 {
             for visual_file in 0..8u16 {
                 let idx = (visual_rank * 8 + visual_file) as usize;
-                let rect = square_rect(inner, visual_rank, visual_file);
+                let rect = square_rect(area, visual_rank, visual_file);
                 let sq = &mut bis.squares[idx];
 
                 let bg_color = Color::Rgb(sq.bg[0], sq.bg[1], sq.bg[2]);
@@ -192,7 +190,7 @@ fn draw_board_panel(
         }
     } else {
         let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
-        frame.render_widget(Paragraph::new(Text::from(board_lines)), inner);
+        frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
     }
 }
 
@@ -304,7 +302,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 }
 
 fn draw_analysis_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let block = Block::default().borders(Borders::RIGHT);
+    let block = Block::default().borders(Borders::RIGHT | Borders::BOTTOM);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
