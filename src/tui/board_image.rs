@@ -65,7 +65,8 @@ pub fn tile_image(piece: char, bg: [u8; 3]) -> DynamicImage {
     DynamicImage::ImageRgba8(TILES[&(piece, bg)].clone())
 }
 
-pub fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> DynamicImage {
+#[cfg(test)]
+fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> DynamicImage {
     let parsed_board = board::parse_fen_board(fen);
     let highlights = last_move_uci
         .map(board::parse_uci_squares)
