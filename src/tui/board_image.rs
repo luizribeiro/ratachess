@@ -1,15 +1,19 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use image::{DynamicImage, RgbaImage, imageops};
+use image::{DynamicImage, Rgba, RgbaImage, imageops};
 
 use super::board;
 
 const SQUARE_SIZE: u32 = 60;
 const BOARD_SIZE: u32 = SQUARE_SIZE * 8;
 
-static SPRITES: LazyLock<HashMap<char, RgbaImage>> = LazyLock::new(|| {
-    let entries: &[(char, &[u8])] = &[
+const PIECE_CHARS: [char; 13] = [
+    'K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p', ' ',
+];
+
+static TILES: LazyLock<HashMap<(char, [u8; 3]), RgbaImage>> = LazyLock::new(|| {
+    let sprite_entries: &[(char, &[u8])] = &[
         ('K', include_bytes!("../../assets/pieces/wK.png")),
         ('Q', include_bytes!("../../assets/pieces/wQ.png")),
         ('R', include_bytes!("../../assets/pieces/wR.png")),
@@ -23,7 +27,7 @@ static SPRITES: LazyLock<HashMap<char, RgbaImage>> = LazyLock::new(|| {
         ('n', include_bytes!("../../assets/pieces/bN.png")),
         ('p', include_bytes!("../../assets/pieces/bP.png")),
     ];
-    entries
+    let sprites: HashMap<char, RgbaImage> = sprite_entries
         .iter()
         .map(|&(ch, bytes)| {
             let img = image::load_from_memory(bytes)
@@ -31,7 +35,27 @@ static SPRITES: LazyLock<HashMap<char, RgbaImage>> = LazyLock::new(|| {
                 .to_rgba8();
             (ch, img)
         })
-        .collect()
+        .collect();
+
+    let bg_colors = [
+        board::LIGHT_RGB,
+        board::DARK_RGB,
+        board::HIGHLIGHT_LIGHT_RGB,
+        board::HIGHLIGHT_DARK_RGB,
+    ];
+
+    let mut tiles = HashMap::new();
+    for &bg in &bg_colors {
+        for &piece in &PIECE_CHARS {
+            let mut tile =
+                RgbaImage::from_pixel(SQUARE_SIZE, SQUARE_SIZE, Rgba([bg[0], bg[1], bg[2], 255]));
+            if let Some(sprite) = sprites.get(&piece) {
+                imageops::overlay(&mut tile, sprite, 0, 0);
+            }
+            tiles.insert((piece, bg), tile);
+        }
+    }
+    tiles
 });
 
 pub fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> DynamicImage {
@@ -56,20 +80,16 @@ pub fn render_board_image(fen: &str, flipped: bool, last_move_uci: Option<&str>)
             };
 
             let highlighted = highlights.contains(&(board_rank, board_file));
-            let [r, g, b] = board::square_rgb(board_rank, board_file, highlighted);
-
-            let x0 = visual_file * SQUARE_SIZE;
-            let y0 = visual_rank * SQUARE_SIZE;
-            for dy in 0..SQUARE_SIZE {
-                for dx in 0..SQUARE_SIZE {
-                    img.put_pixel(x0 + dx, y0 + dy, image::Rgba([r, g, b, 255]));
-                }
-            }
-
+            let bg = board::square_rgb(board_rank, board_file, highlighted);
             let piece = parsed_board[board_rank][board_file];
-            if let Some(sprite) = SPRITES.get(&piece) {
-                imageops::overlay(&mut img, sprite, x0 as i64, y0 as i64);
-            }
+            let tile = &TILES[&(piece, bg)];
+
+            imageops::replace(
+                &mut img,
+                tile,
+                visual_file as i64 * SQUARE_SIZE as i64,
+                visual_rank as i64 * SQUARE_SIZE as i64,
+            );
         }
     }
 
@@ -130,12 +150,18 @@ mod tests {
     fn highlighted_squares_correct_when_flipped() {
         let img = render_board_image(EMPTY_FEN, true, Some("a1a2")).to_rgba8();
 
-        // a1 = board (7,0), flipped → visual (0,7); (7+0)%2 == 1 → highlight dark
         let a1_px = img.get_pixel(7 * SQUARE_SIZE, 0);
         assert_eq!([a1_px[0], a1_px[1], a1_px[2]], HIGHLIGHT_DARK_RGB);
 
-        // a2 = board (6,0), flipped → visual (1,7); (6+0)%2 == 0 → highlight light
         let a2_px = img.get_pixel(7 * SQUARE_SIZE, SQUARE_SIZE);
         assert_eq!([a2_px[0], a2_px[1], a2_px[2]], HIGHLIGHT_LIGHT_RGB);
+    }
+
+    #[test]
+    fn tile_cache_has_all_combinations() {
+        assert_eq!(TILES.len(), PIECE_CHARS.len() * 4);
+        for tile in TILES.values() {
+            assert_eq!((tile.width(), tile.height()), (60, 60));
+        }
     }
 }
