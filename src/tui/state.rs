@@ -1,6 +1,8 @@
 use std::io;
 
 use ratatui::widgets::TableState;
+use ratatui_image::picker::Picker;
+use ratatui_image::protocol::StatefulProtocol;
 use rusqlite::Connection;
 
 use crate::db;
@@ -20,6 +22,7 @@ pub struct App {
     pub conn: Connection,
     pub should_quit: bool,
     pub pending_g: bool,
+    pub picker: Option<Picker>,
 }
 
 pub struct GamesListState {
@@ -38,10 +41,16 @@ pub struct GameReviewState {
     pub parsed_moves: Vec<ParsedMove>,
     pub current_half_move: usize,
     pub board_flipped: bool,
+    pub board_image_state: Option<BoardImageState>,
+}
+
+pub struct BoardImageState {
+    pub protocol: StatefulProtocol,
+    pub cache_key: String,
 }
 
 impl App {
-    pub fn new(conn: Connection) -> io::Result<Self> {
+    pub fn new(conn: Connection, picker: Option<Picker>) -> io::Result<Self> {
         let stats = db::get_stats(&conn).map_err(io::Error::other)?;
         let games = db::get_all_games(&conn, None, None).map_err(io::Error::other)?;
 
@@ -65,6 +74,7 @@ impl App {
             conn,
             should_quit: false,
             pending_g: false,
+            picker,
         })
     }
 
@@ -112,6 +122,7 @@ impl App {
             parsed_moves,
             current_half_move: 0,
             board_flipped,
+            board_image_state: None,
         });
         self.screen = Screen::GameReview;
     }

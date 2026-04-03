@@ -5,15 +5,17 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Block, Borders, Paragraph, Wrap},
 };
+use ratatui_image::StatefulImage;
+use ratatui_image::picker::Picker;
 
-use super::board;
-use super::state::GameReviewState;
+use super::state::{BoardImageState, GameReviewState};
 use super::widgets;
+use super::{board, board_image};
 use crate::models::{
     AnalyzedMove, Color as ChessColor, GamePhase, GameResult, MoveClassification, ParsedMove,
 };
 
-pub fn draw(frame: &mut Frame, state: &GameReviewState) {
+pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: Option<&Picker>) {
     let chunks = Layout::vertical([
         Constraint::Length(3),
         Constraint::Min(10),
@@ -22,7 +24,7 @@ pub fn draw(frame: &mut Frame, state: &GameReviewState) {
     .split(frame.area());
 
     draw_header(frame, chunks[0], state);
-    draw_main_area(frame, chunks[1], state);
+    draw_main_area(frame, chunks[1], state, picker);
     draw_footer(frame, chunks[2]);
 }
 
@@ -42,29 +44,67 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     frame.render_widget(block, area);
 }
 
-fn draw_main_area(frame: &mut Frame, area: Rect, state: &GameReviewState) {
-    let columns = Layout::horizontal([Constraint::Length(28), Constraint::Min(20)]).split(area);
+fn draw_main_area(
+    frame: &mut Frame,
+    area: Rect,
+    state: &mut GameReviewState,
+    picker: Option<&Picker>,
+) {
+    let (col_width, board_height) = if picker.is_some() { (42, 22) } else { (28, 10) };
+    let columns =
+        Layout::horizontal([Constraint::Length(col_width), Constraint::Min(20)]).split(area);
 
     let left_rows =
-        Layout::vertical([Constraint::Length(10), Constraint::Min(1)]).split(columns[0]);
+        Layout::vertical([Constraint::Length(board_height), Constraint::Min(1)]).split(columns[0]);
 
-    draw_board_panel(frame, left_rows[0], state);
+    draw_board_panel(frame, left_rows[0], state, picker);
     draw_analysis_panel(frame, left_rows[1], state);
     draw_move_list_panel(frame, columns[1], state);
 }
 
-fn draw_board_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+fn draw_board_panel(
+    frame: &mut Frame,
+    area: Rect,
+    state: &mut GameReviewState,
+    picker: Option<&Picker>,
+) {
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
-    let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
 
     let block = Block::default().borders(Borders::RIGHT);
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let text = Text::from(board_lines);
-    let paragraph = Paragraph::new(text);
-    frame.render_widget(paragraph, inner);
+    if let Some(picker) = picker {
+        let cache_key = format!(
+            "{}|{}|{}",
+            fen,
+            state.board_flipped,
+            last_uci.as_deref().unwrap_or("")
+        );
+
+        let needs_update = state
+            .board_image_state
+            .as_ref()
+            .is_none_or(|s| s.cache_key != cache_key);
+
+        if needs_update {
+            let img =
+                board_image::render_board_image(&fen, state.board_flipped, last_uci.as_deref());
+            state.board_image_state = Some(BoardImageState {
+                protocol: picker.new_resize_protocol(img),
+                cache_key,
+            });
+        }
+
+        if let Some(ref mut img_state) = state.board_image_state {
+            let widget = StatefulImage::default();
+            frame.render_stateful_widget(widget, inner, &mut img_state.protocol);
+        }
+    } else {
+        let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
+        frame.render_widget(Paragraph::new(Text::from(board_lines)), inner);
+    }
 }
 
 fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {

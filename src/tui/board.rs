@@ -26,21 +26,29 @@ pub fn piece_to_symbol(piece: char) -> &'static str {
         .unwrap_or(" ")
 }
 
-pub const LIGHT_SQUARE: Color = Color::Rgb(209, 190, 155);
-pub const DARK_SQUARE: Color = Color::Rgb(181, 136, 99);
-const HIGHLIGHT_LIGHT: Color = Color::Rgb(205, 210, 106);
-const HIGHLIGHT_DARK: Color = Color::Rgb(170, 162, 58);
+pub(super) const LIGHT_RGB: [u8; 3] = [209, 190, 155];
+pub(super) const DARK_RGB: [u8; 3] = [181, 136, 99];
+pub(super) const HIGHLIGHT_LIGHT_RGB: [u8; 3] = [205, 210, 106];
+pub(super) const HIGHLIGHT_DARK_RGB: [u8; 3] = [170, 162, 58];
 
-fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
+pub const LIGHT_SQUARE: Color = Color::Rgb(LIGHT_RGB[0], LIGHT_RGB[1], LIGHT_RGB[2]);
+pub const DARK_SQUARE: Color = Color::Rgb(DARK_RGB[0], DARK_RGB[1], DARK_RGB[2]);
+
+pub(super) fn square_rgb(rank: usize, file: usize, highlighted: bool) -> [u8; 3] {
     match (highlighted, (rank + file).is_multiple_of(2)) {
-        (true, true) => HIGHLIGHT_LIGHT,
-        (true, false) => HIGHLIGHT_DARK,
-        (false, true) => LIGHT_SQUARE,
-        (false, false) => DARK_SQUARE,
+        (true, true) => HIGHLIGHT_LIGHT_RGB,
+        (true, false) => HIGHLIGHT_DARK_RGB,
+        (false, true) => LIGHT_RGB,
+        (false, false) => DARK_RGB,
     }
 }
 
-fn parse_uci_squares(uci: &str) -> Vec<(usize, usize)> {
+fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
+    let [r, g, b] = square_rgb(rank, file, highlighted);
+    Color::Rgb(r, g, b)
+}
+
+pub(super) fn parse_uci_squares(uci: &str) -> Vec<(usize, usize)> {
     let bytes = uci.as_bytes();
     let mut squares = Vec::new();
     for chunk in [&bytes[..2.min(bytes.len())], &bytes[2..4.min(bytes.len())]] {

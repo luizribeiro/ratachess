@@ -1,4 +1,5 @@
 mod board;
+mod board_image;
 mod games;
 mod review;
 mod state;
@@ -36,8 +37,9 @@ fn run_inner(db_path: &str) -> io::Result<()> {
     install_panic_hook();
 
     let conn = crate::db::open(db_path).map_err(io::Error::other)?;
+    let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
 
-    let mut app = App::new(conn)?;
+    let mut app = App::new(conn, picker)?;
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, &mut app);
     ratatui::restore();
@@ -68,8 +70,8 @@ fn draw(frame: &mut Frame, app: &mut App) {
     match app.screen {
         Screen::GamesList => games::draw(frame, app),
         Screen::GameReview => {
-            if let Some(ref state) = app.review_state {
-                review::draw(frame, state);
+            if let Some(ref mut state) = app.review_state {
+                review::draw(frame, state, app.picker.as_ref());
             }
         }
     }
@@ -228,7 +230,7 @@ mod tests {
 
     fn test_app() -> App {
         let conn = crate::db::open(":memory:").unwrap();
-        App::new(conn).unwrap()
+        App::new(conn, None).unwrap()
     }
 
     #[test]
@@ -307,6 +309,7 @@ mod tests {
             parsed_moves: vec![dummy_parsed_move(); 10],
             current_half_move: 5,
             board_flipped: false,
+            board_image_state: None,
         });
 
         handle_review_input(&mut app, KeyCode::Char('g'));
@@ -323,6 +326,7 @@ mod tests {
             parsed_moves: vec![dummy_parsed_move(); 10],
             current_half_move: 3,
             board_flipped: false,
+            board_image_state: None,
         });
 
         handle_review_input(&mut app, KeyCode::Char('G'));
