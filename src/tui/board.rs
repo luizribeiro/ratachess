@@ -1,3 +1,8 @@
+use ratatui::{
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+};
+
 const PIECE_SYMBOLS: &[(char, &str)] = &[
     ('K', "♚"),
     ('Q', "♛"),
@@ -33,6 +38,11 @@ pub(super) fn square_rgb(rank: usize, file: usize, highlighted: bool) -> [u8; 3]
         (false, true) => LIGHT_RGB,
         (false, false) => DARK_RGB,
     }
+}
+
+fn square_bg(rank: usize, file: usize, highlighted: bool) -> Color {
+    let [r, g, b] = square_rgb(rank, file, highlighted);
+    Color::Rgb(r, g, b)
 }
 
 pub(super) fn parse_uci_squares(uci: &str) -> Vec<(usize, usize)> {
@@ -74,6 +84,64 @@ pub fn parse_fen_board(fen: &str) -> [[char; 8]; 8] {
     board
 }
 
+pub fn render_board(fen: &str, flipped: bool, last_move_uci: Option<&str>) -> Vec<Line<'static>> {
+    let board = parse_fen_board(fen);
+    let highlights = last_move_uci.map(parse_uci_squares).unwrap_or_default();
+    let mut lines: Vec<Line<'static>> = Vec::with_capacity(10);
+
+    let rank_order: Vec<usize> = if flipped {
+        (0..8).rev().collect()
+    } else {
+        (0..8).collect()
+    };
+    let file_order: Vec<usize> = if flipped {
+        (0..8).rev().collect()
+    } else {
+        (0..8).collect()
+    };
+
+    for &rank_idx in &rank_order {
+        let display_rank = 8 - rank_idx;
+        let mut spans: Vec<Span<'static>> = Vec::with_capacity(17);
+        spans.push(Span::styled(
+            format!(" {display_rank} "),
+            Style::default().fg(Color::DarkGray),
+        ));
+        for &file_idx in &file_order {
+            let highlighted = highlights.contains(&(rank_idx, file_idx));
+            let bg = square_bg(rank_idx, file_idx, highlighted);
+            let piece = board[rank_idx][file_idx];
+            let fg = if piece.is_uppercase() {
+                Color::Rgb(255, 255, 220)
+            } else {
+                Color::Rgb(30, 30, 30)
+            };
+            let symbol = piece_to_symbol(piece);
+            spans.push(Span::styled(
+                format!(" {symbol} "),
+                Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD),
+            ));
+        }
+        lines.push(Line::from(spans));
+    }
+
+    let file_labels: Vec<char> = if flipped {
+        ('a'..='h').rev().collect()
+    } else {
+        ('a'..='h').collect()
+    };
+    let mut file_spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+    for label in &file_labels {
+        file_spans.push(Span::styled(
+            format!(" {label} "),
+            Style::default().fg(Color::DarkGray),
+        ));
+    }
+    lines.push(Line::from(file_spans));
+
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +165,19 @@ mod tests {
         assert_eq!(board[2][2], 'n');
         assert_eq!(board[3][4], 'P');
         assert_eq!(board[4][4], ' ');
+    }
+
+    #[test]
+    fn render_board_produces_9_lines() {
+        let lines = render_board(STARTING_FEN, false, None);
+        assert_eq!(lines.len(), 9);
+    }
+
+    #[test]
+    fn render_board_flipped_reverses_ranks() {
+        let normal = render_board(STARTING_FEN, false, None);
+        let flipped = render_board(STARTING_FEN, true, None);
+        assert_ne!(format!("{:?}", normal[0]), format!("{:?}", flipped[0]));
     }
 
     #[test]
