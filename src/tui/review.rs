@@ -83,7 +83,7 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         .as_deref()
         .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
 
-    let title = format!(" {} {} │ {} ", game.time_class, game.time_control, opening,);
+    let title = format!(" {} │ {} ", game.time_control, opening);
 
     let block = Block::default()
         .borders(Borders::BOTTOM)
@@ -443,6 +443,12 @@ fn draw_analysis_panel(
                 &mut icons.opp,
             );
         }
+        let tc_widget = Paragraph::new(Line::from(Span::styled(
+            game.time_class.as_str(),
+            Style::default().fg(Color::DarkGray),
+        )))
+        .alignment(ratatui::layout::Alignment::Center);
+        frame.render_widget(tc_widget, rows[0]);
     } else {
         let king_span = |piece: char, bg: [u8; 3]| -> Span<'static> {
             let fg = if piece.is_uppercase() {
@@ -458,11 +464,18 @@ fn draw_analysis_panel(
                     .add_modifier(Modifier::BOLD),
             )
         };
-        let icon_gap = (rows[0].width as usize).saturating_sub(2 + 3 + 3 + 2);
+        let tc_label = game.time_class.as_str();
+        let tc_len = tc_label.len();
+        let total_content = 2 + 3 + tc_len + 3 + 2;
+        let icon_gap = (rows[0].width as usize).saturating_sub(total_content);
+        let left_pad = icon_gap / 2;
+        let right_pad = icon_gap - left_pad;
         let icons_line = Line::from(vec![
             Span::raw("  "),
             king_span(user_piece, user_bg),
-            Span::raw(" ".repeat(icon_gap)),
+            Span::raw(" ".repeat(left_pad)),
+            Span::styled(tc_label, Style::default().fg(Color::DarkGray)),
+            Span::raw(" ".repeat(right_pad)),
             king_span(opp_piece, opp_bg),
             Span::raw("  "),
         ]);
