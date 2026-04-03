@@ -84,18 +84,20 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
     frame.render_widget(block, area);
 }
 
-fn board_layout(area_height: u16, picker: Option<&Picker>) -> (u16, u16) {
+fn board_layout(available: Rect, picker: Option<&Picker>) -> (u16, u16) {
     let Some(picker) = picker else {
         return (28, 10);
     };
     let (char_w, char_h) = picker.font_size();
-    let board_rows = (area_height.saturating_sub(4)).min(32);
-    let sq_rows = board_rows / 8;
-    let sq_px = sq_rows as u32 * char_h as u32;
-    let sq_cols = sq_px.div_ceil(char_w as u32) as u16;
-    let board_cols = sq_cols * 8;
-    (board_cols + 1, sq_rows * 8)
+    let max_sq_rows_from_height = available.height / 8;
+    let max_sq_rows_from_width =
+        (available.width as u32 / 8 * char_w as u32 / char_h as u32) as u16;
+    let sq_rows = max_sq_rows_from_height.min(max_sq_rows_from_width).min(4);
+    let sq_cols = (sq_rows as u32 * char_h as u32).div_ceil(char_w as u32) as u16;
+    (sq_cols * 8, sq_rows * 8)
 }
+
+const INFO_PANEL_WIDTH: u16 = 28;
 
 fn draw_main_area(
     frame: &mut Frame,
@@ -103,18 +105,17 @@ fn draw_main_area(
     state: &mut GameReviewState,
     picker: Option<&Picker>,
 ) {
-    let (board_width, board_height) = board_layout(area.height, picker);
     let columns =
-        Layout::horizontal([Constraint::Min(20), Constraint::Length(board_width)]).split(area);
+        Layout::horizontal([Constraint::Length(INFO_PANEL_WIDTH), Constraint::Min(20)]).split(area);
 
     let left_rows =
         Layout::vertical([Constraint::Length(12), Constraint::Min(1)]).split(columns[0]);
     draw_analysis_panel(frame, left_rows[0], state);
     draw_move_list_panel(frame, left_rows[1], state);
 
-    let right_rows =
-        Layout::vertical([Constraint::Length(board_height), Constraint::Min(0)]).split(columns[1]);
-    draw_board_panel(frame, right_rows[0], state, picker);
+    let (board_width, board_height) = board_layout(columns[1], picker);
+    let board_area = Rect::new(columns[1].x, columns[1].y, board_width, board_height);
+    draw_board_panel(frame, board_area, state, picker);
 }
 
 fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
