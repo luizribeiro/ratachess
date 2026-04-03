@@ -103,6 +103,14 @@ impl GamePhase {
             Self::Endgame => "endgame",
         }
     }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Opening => "Opening",
+            Self::Middlegame => "Middlegame",
+            Self::Endgame => "Endgame",
+        }
+    }
 }
 
 impl fmt::Display for GamePhase {

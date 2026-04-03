@@ -326,10 +326,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
         if let Some(phase) = phase_transition_label(last_phase, line_phase) {
-            lines.push(section_label_line(
-                &format!("{}", phase),
-                inner.width as usize,
-            ));
+            lines.push(section_label_line(phase.label(), inner.width as usize));
         }
         if line_phase.is_some() {
             last_phase = line_phase;
@@ -750,10 +747,13 @@ const PAUSE_TICKS: usize = 4;
 fn decorated_label_line(content: &str, width: usize) -> Line<'static> {
     let content_cols = content.chars().count();
     let pad = width.saturating_sub(DECORATOR_OVERHEAD + content_cols);
+    let left_pad = pad / 2;
+    let right_pad = pad - left_pad;
     Line::from(Span::styled(
         format!(
-            "{LEFT_DECORATOR}{content}{}{RIGHT_DECORATOR}",
-            " ".repeat(pad)
+            "{LEFT_DECORATOR}{}{content}{}{RIGHT_DECORATOR}",
+            " ".repeat(left_pad),
+            " ".repeat(right_pad)
         ),
         Style::default().fg(Color::DarkGray),
     ))
@@ -1096,11 +1096,11 @@ mod tests {
     }
 
     #[test]
-    fn opening_label_short_right_aligned() {
+    fn opening_label_short_centered() {
         let line = opening_label_line("Italian", 16, 0, 25);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        // 25 - 8 (overhead) - 7 (label) = 10 spaces of padding
-        assert_eq!(text, " ── Italian           ── ");
+        // 25 - 8 (overhead) - 7 (label) = 10 pad → 5 left + 5 right
+        assert_eq!(text, " ──      Italian      ── ");
         assert_eq!(text.chars().count(), 25);
     }
 
