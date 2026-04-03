@@ -37,7 +37,12 @@ pub enum Command {
         kind: ReportKind,
     },
     Status,
-    Tui,
+    Tui {
+        #[arg(long, conflicts_with = "image")]
+        unicode: bool,
+        #[arg(long, conflicts_with = "unicode")]
+        image: bool,
+    },
 }
 
 #[derive(Args, Clone)]

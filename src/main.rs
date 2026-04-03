@@ -52,9 +52,17 @@ fn main() {
         } => cmd_analyze(depth, limit, time_class.as_deref(), workers, force),
         Command::Report { kind } => cmd_report(kind),
         Command::Status => cmd_status(),
-        Command::Tui => {
+        Command::Tui { unicode, image } => {
+            let cfg = config::load().ok().unwrap_or_default();
+            let renderer = if unicode {
+                config::BoardRenderer::Unicode
+            } else if image {
+                config::BoardRenderer::Image
+            } else {
+                cfg.board_renderer
+            };
             let db_path = config::db_path();
-            tui::run(db_path.to_str().expect("non-UTF-8 config path"))
+            tui::run(db_path.to_str().expect("non-UTF-8 config path"), renderer)
         }
     }
 }

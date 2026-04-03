@@ -12,10 +12,11 @@ use ratatui::{
     crossterm::event::{self, Event, KeyCode, KeyEventKind},
 };
 
+use crate::config::BoardRenderer;
 use state::{App, Screen};
 
-pub fn run(db_path: &str) -> ! {
-    let result = run_inner(db_path);
+pub fn run(db_path: &str, renderer: BoardRenderer) -> ! {
+    let result = run_inner(db_path, renderer);
     match result {
         Ok(()) => std::process::exit(0),
         Err(e) => {
@@ -33,14 +34,25 @@ fn install_panic_hook() {
     }));
 }
 
-fn run_inner(db_path: &str) -> io::Result<()> {
+fn run_inner(db_path: &str, renderer: BoardRenderer) -> io::Result<()> {
     install_panic_hook();
 
-    std::thread::spawn(board_image::warm_cache);
+    let picker = match renderer {
+        BoardRenderer::Auto => {
+            std::thread::spawn(board_image::warm_cache);
+            ratatui_image::picker::Picker::from_query_stdio().ok()
+        }
+        BoardRenderer::Unicode => None,
+        BoardRenderer::Image => {
+            std::thread::spawn(board_image::warm_cache);
+            let picker = ratatui_image::picker::Picker::from_query_stdio().map_err(|e| {
+                io::Error::other(format!("terminal does not support image rendering: {e}"))
+            })?;
+            Some(picker)
+        }
+    };
 
     let conn = crate::db::open(db_path).map_err(io::Error::other)?;
-    let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
-
     let mut app = App::new(conn, picker)?;
     let mut terminal = ratatui::init();
     let result = event_loop(&mut terminal, &mut app);
