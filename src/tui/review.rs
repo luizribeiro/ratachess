@@ -83,7 +83,7 @@ fn draw_header(frame: &mut Frame, area: Rect, state: &GameReviewState) {
         .as_deref()
         .unwrap_or(game.eco_code.as_deref().unwrap_or("?"));
 
-    let title = format!(" {} │ {} ", game.time_control, opening);
+    let title = format!(" {} ", opening);
 
     let block = Block::default()
         .borders(Borders::BOTTOM)
@@ -443,10 +443,16 @@ fn draw_analysis_panel(
                 &mut icons.opp,
             );
         }
-        let tc_widget = Paragraph::new(Line::from(Span::styled(
-            game.time_class.as_str(),
-            Style::default().fg(Color::DarkGray),
-        )))
+        let tc_widget = Paragraph::new(vec![
+            Line::from(Span::styled(
+                game.time_class.as_str(),
+                Style::default().fg(Color::DarkGray),
+            )),
+            Line::from(Span::styled(
+                game.time_control.as_str(),
+                Style::default().fg(Color::DarkGray),
+            )),
+        ])
         .alignment(ratatui::layout::Alignment::Center);
         frame.render_widget(tc_widget, rows[0]);
     } else {
@@ -470,16 +476,23 @@ fn draw_analysis_panel(
         let icon_gap = (rows[0].width as usize).saturating_sub(total_content);
         let left_pad = icon_gap / 2;
         let right_pad = icon_gap - left_pad;
-        let icons_line = Line::from(vec![
-            Span::raw("  "),
-            king_span(user_piece, user_bg),
-            Span::raw(" ".repeat(left_pad)),
-            Span::styled(tc_label, Style::default().fg(Color::DarkGray)),
-            Span::raw(" ".repeat(right_pad)),
-            king_span(opp_piece, opp_bg),
-            Span::raw("  "),
+        let icons_para = Paragraph::new(vec![
+            Line::from(vec![
+                Span::raw("  "),
+                king_span(user_piece, user_bg),
+                Span::raw(" ".repeat(left_pad)),
+                Span::styled(tc_label, Style::default().fg(Color::DarkGray)),
+                Span::raw(" ".repeat(right_pad)),
+                king_span(opp_piece, opp_bg),
+                Span::raw("  "),
+            ]),
+            Line::from(Span::styled(
+                game.time_control.as_str(),
+                Style::default().fg(Color::DarkGray),
+            ))
+            .alignment(ratatui::layout::Alignment::Center),
         ]);
-        frame.render_widget(Paragraph::new(icons_line), rows[0]);
+        frame.render_widget(icons_para, rows[0]);
     }
 
     let name_left = format!("  You ({})", game.user_rating);
