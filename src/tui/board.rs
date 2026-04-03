@@ -30,7 +30,7 @@ pub fn piece_to_symbol(piece: char) -> &'static str {
 
 pub(super) const LIGHT_RGB: [u8; 3] = [209, 190, 155];
 pub(super) const DARK_RGB: [u8; 3] = [181, 136, 99];
-const DEFAULT_HIGHLIGHT: ([u8; 3], [u8; 3]) = ([205, 210, 106], [170, 162, 58]);
+const DEFAULT_HIGHLIGHT: ([u8; 3], [u8; 3]) = ([228, 220, 210], [200, 188, 172]);
 
 pub(super) fn highlight_rgb(cls: Option<MoveClassification>) -> ([u8; 3], [u8; 3]) {
     match cls {
