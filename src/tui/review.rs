@@ -265,22 +265,32 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    if state.parsed_moves.is_empty() {
-        let msg = Paragraph::new("  No moves").style(Style::default().fg(Color::DarkGray));
-        frame.render_widget(msg, inner);
-        return;
-    }
-
     let game = &state.game;
     let (white_label, black_label) = match game.user_color {
         ChessColor::White => ("You", "Opp"),
         ChessColor::Black => ("Opp", "You"),
     };
 
-    let mut lines: Vec<Line> = vec![Line::from(vec![Span::styled(
+    let header = Paragraph::new(Line::from(Span::styled(
         format!("     {white_label:<8}{black_label}"),
         Style::default().fg(Color::DarkGray),
-    )])];
+    )));
+    let header_area = Rect { height: 1, ..inner };
+    frame.render_widget(header, header_area);
+
+    let body = Rect {
+        y: inner.y + 1,
+        height: inner.height.saturating_sub(1),
+        ..inner
+    };
+
+    if state.parsed_moves.is_empty() {
+        let msg = Paragraph::new("  No moves").style(Style::default().fg(Color::DarkGray));
+        frame.render_widget(msg, body);
+        return;
+    }
+
+    let mut lines: Vec<Line> = Vec::new();
     let mut last_phase: Option<GamePhase> = None;
     let mut i = 0;
     while i < state.parsed_moves.len() {
@@ -355,8 +365,8 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
     )));
 
     let total_lines = lines.len();
-    let visible_height = inner.height as usize;
-    let current_line = current_move_line(state) + 1;
+    let visible_height = body.height as usize;
+    let current_line = current_move_line(state);
     let scroll = if current_line >= visible_height {
         (current_line - visible_height / 2).min(total_lines.saturating_sub(visible_height))
     } else {
@@ -364,7 +374,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
     };
 
     let paragraph = Paragraph::new(lines).scroll((scroll as u16, 0));
-    frame.render_widget(paragraph, inner);
+    frame.render_widget(paragraph, body);
 }
 
 fn draw_analysis_panel(
