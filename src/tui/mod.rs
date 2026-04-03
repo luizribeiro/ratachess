@@ -36,6 +36,8 @@ fn install_panic_hook() {
 fn run_inner(db_path: &str) -> io::Result<()> {
     install_panic_hook();
 
+    std::thread::spawn(board_image::warm_cache);
+
     let conn = crate::db::open(db_path).map_err(io::Error::other)?;
     let picker = ratatui_image::picker::Picker::from_query_stdio().ok();
 

@@ -57,6 +57,10 @@ static TILES: LazyLock<HashMap<(char, [u8; 3]), RgbaImage>> = LazyLock::new(|| {
     tiles
 });
 
+pub fn warm_cache() {
+    LazyLock::force(&TILES);
+}
+
 pub fn tile_image(piece: char, bg: [u8; 3]) -> DynamicImage {
     DynamicImage::ImageRgba8(TILES[&(piece, bg)].clone())
 }
