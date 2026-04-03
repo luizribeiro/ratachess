@@ -2,7 +2,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
-    text::{Line, Span, Text},
+    text::{Line, Span},
     widgets::{Block, Borders, Paragraph, Wrap},
 };
 use ratatui_image::picker::Picker;
@@ -142,8 +142,6 @@ fn draw_board_panel(
     let last_uci = current_move_uci(state);
 
     let Some(ref mut bis) = state.board_image_state else {
-        let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
-        frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
         return;
     };
 
