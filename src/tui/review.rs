@@ -326,7 +326,10 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         let line_phase = find_analyzed_move(state, move_num, line_last_color).map(|am| am.phase);
         if let Some(phase) = phase_transition_label(last_phase, line_phase) {
-            lines.push(section_label_line(&format!("{}", phase)));
+            lines.push(section_label_line(
+                &format!("{}", phase),
+                inner.width as usize,
+            ));
         }
         if line_phase.is_some() {
             last_phase = line_phase;
@@ -338,8 +341,9 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
             && !opening_shown
             && i >= opening_hm
         {
-            let max_w = (inner.width as usize).saturating_sub(DECORATOR_OVERHEAD);
-            lines.push(opening_label_line(name, max_w, state.tick));
+            let panel_w = inner.width as usize;
+            let max_w = panel_w.saturating_sub(DECORATOR_OVERHEAD);
+            lines.push(opening_label_line(name, max_w, state.tick, panel_w));
             opening_shown = true;
         }
     }
@@ -738,24 +742,31 @@ fn phase_transition_label(
     }
 }
 
-fn decorated_label_line(content: &str) -> Line<'static> {
+const LEFT_DECORATOR: &str = " ── ";
+const RIGHT_DECORATOR: &str = " ──";
+const DECORATOR_OVERHEAD: usize = 7; // LEFT_DECORATOR (4 cols) + RIGHT_DECORATOR (3 cols)
+const PAUSE_TICKS: usize = 4;
+
+fn decorated_label_line(content: &str, width: usize) -> Line<'static> {
+    let content_cols = content.chars().count();
+    let pad = width.saturating_sub(DECORATOR_OVERHEAD + content_cols);
     Line::from(Span::styled(
-        format!(" ── {} ──", content),
+        format!(
+            "{LEFT_DECORATOR}{content}{}{RIGHT_DECORATOR}",
+            " ".repeat(pad)
+        ),
         Style::default().fg(Color::DarkGray),
     ))
 }
 
-fn section_label_line(label: &str) -> Line<'static> {
-    decorated_label_line(label)
+fn section_label_line(label: &str, width: usize) -> Line<'static> {
+    decorated_label_line(label, width)
 }
 
-const DECORATOR_OVERHEAD: usize = 7; // " ── " (4 cols) + " ──" (3 cols)
-const PAUSE_TICKS: usize = 4;
-
-fn opening_label_line(label: &str, max_width: usize, tick: usize) -> Line<'static> {
+fn opening_label_line(label: &str, max_width: usize, tick: usize, width: usize) -> Line<'static> {
     let char_count = label.chars().count();
     if char_count <= max_width {
-        return decorated_label_line(label);
+        return decorated_label_line(label, width);
     }
     let excess = char_count - max_width;
     let cycle = 2 * (PAUSE_TICKS + excess);
@@ -770,7 +781,7 @@ fn opening_label_line(label: &str, max_width: usize, tick: usize) -> Line<'stati
         excess - 1 - (pos - (2 * PAUSE_TICKS + excess))
     };
     let visible: String = label.chars().skip(offset).take(max_width).collect();
-    decorated_label_line(&visible)
+    decorated_label_line(&visible, width)
 }
 
 fn move_style(is_current: bool, cls: Option<MoveClassification>) -> Style {
@@ -1085,17 +1096,20 @@ mod tests {
     }
 
     #[test]
-    fn opening_label_short_unchanged() {
-        let line = opening_label_line("Italian", 16, 0);
+    fn opening_label_short_right_aligned() {
+        let line = opening_label_line("Italian", 16, 0, 25);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-        assert_eq!(text, " ── Italian ──");
+        // 25 - 7 (overhead) - 7 (label) = 11 spaces of padding
+        assert_eq!(text, " ── Italian            ──");
+        assert_eq!(text.chars().count(), 25);
     }
 
     #[test]
     fn opening_label_long_at_tick_zero_shows_start() {
         let label = "Queen's Gambit Declined";
         let max_w = 12;
-        let line = opening_label_line(label, max_w, 0);
+        let width = max_w + DECORATOR_OVERHEAD;
+        let line = opening_label_line(label, max_w, 0, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text, " ── Queen's Gamb ──");
     }
@@ -1104,14 +1118,13 @@ mod tests {
     fn opening_label_long_at_mid_cycle_shows_shifted() {
         let label = "Queen's Gambit Declined";
         let max_w = 12;
+        let width = max_w + DECORATOR_OVERHEAD;
         let excess = label.chars().count() - max_w; // 11
         let slice = |off: usize| -> String { label.chars().skip(off).take(max_w).collect() };
-        // tick = PAUSE_TICKS + 5 → offset = 5
-        let line = opening_label_line(label, max_w, PAUSE_TICKS + 5);
+        let line = opening_label_line(label, max_w, PAUSE_TICKS + 5, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text, format!(" ── {} ──", slice(5)));
-        // End-pause position shows the tail
-        let line_end = opening_label_line(label, max_w, PAUSE_TICKS + excess);
+        let line_end = opening_label_line(label, max_w, PAUSE_TICKS + excess, width);
         let text_end: String = line_end.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text_end, format!(" ── {} ──", slice(excess)));
     }
@@ -1120,16 +1133,15 @@ mod tests {
     fn opening_label_return_phase_scrolls_back() {
         let label = "Queen's Gambit Declined";
         let max_w = 12;
+        let width = max_w + DECORATOR_OVERHEAD;
         let excess = label.chars().count() - max_w; // 11
         let cycle = 2 * (PAUSE_TICKS + excess);
         let slice = |off: usize| -> String { label.chars().skip(off).take(max_w).collect() };
-        // First tick of return phase: offset = excess - 1
         let tick = 2 * PAUSE_TICKS + excess;
-        let line = opening_label_line(label, max_w, tick);
+        let line = opening_label_line(label, max_w, tick, width);
         let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text, format!(" ── {} ──", slice(excess - 1)));
-        // Last tick before wrap: offset = 0 (same as start-pause)
-        let line_wrap = opening_label_line(label, max_w, cycle - 1);
+        let line_wrap = opening_label_line(label, max_w, cycle - 1, width);
         let text_wrap: String = line_wrap.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text_wrap, format!(" ── {} ──", slice(0)));
     }
