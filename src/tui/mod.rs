@@ -370,6 +370,7 @@ mod tests {
             time_control: String::new(),
             eco_code: None,
             opening_name: None,
+            opening_half_moves: None,
             end_time: 0,
             user_color: crate::models::Color::White,
             user_rating: 1500,
