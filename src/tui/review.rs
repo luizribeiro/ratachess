@@ -62,6 +62,20 @@ fn draw_main_area(
     draw_move_list_panel(frame, columns[1], state);
 }
 
+fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
+    let base_w = inner.width / 8;
+    let extra_w = inner.width % 8;
+    let base_h = inner.height / 8;
+    let extra_h = inner.height % 8;
+
+    Rect::new(
+        inner.x + file * base_w + file.min(extra_w),
+        inner.y + rank * base_h + rank.min(extra_h),
+        base_w + if file < extra_w { 1 } else { 0 },
+        base_h + if rank < extra_h { 1 } else { 0 },
+    )
+}
+
 fn draw_board_panel(
     frame: &mut Frame,
     area: Rect,
@@ -106,17 +120,22 @@ fn draw_board_panel(
                 let bg = board::square_rgb(board_rank, board_file, highlighted);
                 let piece = parsed_board[board_rank][board_file];
 
+                let protocol = if piece != ' ' {
+                    Some(board_image::tile_image(piece, bg))
+                } else {
+                    None
+                };
+
                 if idx < bis.squares.len() {
                     let sq = &mut bis.squares[idx];
                     if sq.piece != piece || sq.bg != bg {
-                        sq.protocol =
-                            picker.new_resize_protocol(board_image::tile_image(piece, bg));
+                        sq.protocol = protocol.map(|img| picker.new_resize_protocol(img));
                         sq.piece = piece;
                         sq.bg = bg;
                     }
                 } else {
                     bis.squares.push(SquareImage {
-                        protocol: picker.new_resize_protocol(board_image::tile_image(piece, bg)),
+                        protocol: protocol.map(|img| picker.new_resize_protocol(img)),
                         piece,
                         bg,
                     });
@@ -124,22 +143,22 @@ fn draw_board_panel(
             }
         }
 
-        let sq_w = inner.width / 8;
-        let sq_h = inner.height / 8;
         for visual_rank in 0..8u16 {
             for visual_file in 0..8u16 {
                 let idx = (visual_rank * 8 + visual_file) as usize;
-                let rect = Rect::new(
-                    inner.x + visual_file * sq_w,
-                    inner.y + visual_rank * sq_h,
-                    sq_w,
-                    sq_h,
-                );
-                frame.render_stateful_widget(
-                    StatefulImage::default().resize(Resize::Crop(None)),
-                    rect,
-                    &mut bis.squares[idx].protocol,
-                );
+                let rect = square_rect(inner, visual_rank, visual_file);
+                let sq = &mut bis.squares[idx];
+
+                let bg_color = Color::Rgb(sq.bg[0], sq.bg[1], sq.bg[2]);
+                frame.render_widget(Block::default().style(Style::default().bg(bg_color)), rect);
+
+                if let Some(ref mut protocol) = sq.protocol {
+                    frame.render_stateful_widget(
+                        StatefulImage::default().resize(Resize::Crop(None)),
+                        rect,
+                        protocol,
+                    );
+                }
             }
         }
     } else {

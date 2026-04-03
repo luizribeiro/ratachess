@@ -49,7 +49,7 @@ pub struct BoardImageState {
 }
 
 pub struct SquareImage {
-    pub protocol: StatefulProtocol,
+    pub protocol: Option<StatefulProtocol>,
     pub piece: char,
     pub bg: [u8; 3],
 }
