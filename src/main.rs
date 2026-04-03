@@ -84,6 +84,7 @@ fn cmd_init() {
     let cfg = config::Config {
         chesscom_username: chesscom,
         lichess_username: lichess,
+        board_renderer: existing.board_renderer,
     };
     config::save(&cfg).expect("failed to save config");
     println!("Config saved to {}", config::config_path().display());

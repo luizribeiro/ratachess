@@ -1,10 +1,32 @@
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BoardRenderer {
+    #[default]
+    Auto,
+    Unicode,
+    Image,
+}
+
+impl fmt::Display for BoardRenderer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BoardRenderer::Auto => write!(f, "auto"),
+            BoardRenderer::Unicode => write!(f, "unicode"),
+            BoardRenderer::Image => write!(f, "image"),
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct Config {
     pub chesscom_username: Option<String>,
     pub lichess_username: Option<String>,
+    #[serde(default)]
+    pub board_renderer: BoardRenderer,
 }
 
 pub fn config_dir() -> PathBuf {
@@ -68,12 +90,14 @@ mod tests {
         let config = Config {
             chesscom_username: Some("alice".into()),
             lichess_username: Some("bob".into()),
+            board_renderer: BoardRenderer::Unicode,
         };
         save_to(&config, &dir).unwrap();
 
         let loaded = load_from(&dir.join("config.toml")).unwrap();
         assert_eq!(loaded.chesscom_username.as_deref(), Some("alice"));
         assert_eq!(loaded.lichess_username.as_deref(), Some("bob"));
+        assert_eq!(loaded.board_renderer, BoardRenderer::Unicode);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -108,5 +132,35 @@ mod tests {
     #[test]
     fn resolve_new_input_sets_when_no_existing() {
         assert_eq!(resolve_input("bob", None), Some("bob".to_string()));
+    }
+
+    #[test]
+    fn board_renderer_display() {
+        assert_eq!(BoardRenderer::Auto.to_string(), "auto");
+        assert_eq!(BoardRenderer::Unicode.to_string(), "unicode");
+        assert_eq!(BoardRenderer::Image.to_string(), "image");
+    }
+
+    #[test]
+    fn board_renderer_default_is_auto() {
+        assert_eq!(BoardRenderer::default(), BoardRenderer::Auto);
+    }
+
+    #[test]
+    fn config_without_board_renderer_defaults_to_auto() {
+        let toml = r#"
+chesscom_username = "alice"
+"#;
+        let config: Config = toml::from_str(toml).unwrap();
+        assert_eq!(config.board_renderer, BoardRenderer::Auto);
+    }
+
+    #[test]
+    fn config_with_board_renderer_deserializes() {
+        let toml = r#"
+board_renderer = "unicode"
+"#;
+        let config: Config = toml::from_str(toml).unwrap();
+        assert_eq!(config.board_renderer, BoardRenderer::Unicode);
     }
 }
