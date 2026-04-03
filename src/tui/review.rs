@@ -286,6 +286,7 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
         .opening_name
         .as_deref()
         .or(state.game.eco_code.as_deref());
+    let mut opening_shown = false;
     let mut i = 0;
     while i < state.parsed_moves.len() {
         let pm = &state.parsed_moves[i];
@@ -345,9 +346,11 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
         lines.push(Line::from(spans));
 
         if let (Some(opening_hm), Some(name)) = (state.opening_half_moves, opening_label)
-            && i == opening_hm
+            && !opening_shown
+            && i >= opening_hm
         {
             lines.push(section_label_line(name));
+            opening_shown = true;
         }
     }
 
@@ -827,6 +830,14 @@ fn current_move_line(state: &GameReviewState) -> usize {
 
     let mut extra_rows = 0;
     let mut last_phase: Option<GamePhase> = None;
+    let has_opening_label = state.opening_half_moves.is_some()
+        && state
+            .game
+            .opening_name
+            .as_deref()
+            .or(state.game.eco_code.as_deref())
+            .is_some();
+    let mut opening_counted = false;
     let mut i = 0;
     while i < state.parsed_moves.len() {
         let pm = &state.parsed_moves[i];
@@ -854,16 +865,13 @@ fn current_move_line(state: &GameReviewState) -> usize {
             last_phase = line_phase;
         }
 
-        if move_num < target.move_number
-            && state.opening_half_moves == Some(i)
-            && state
-                .game
-                .opening_name
-                .as_deref()
-                .or(state.game.eco_code.as_deref())
-                .is_some()
+        if has_opening_label
+            && !opening_counted
+            && move_num < target.move_number
+            && i >= state.opening_half_moves.unwrap()
         {
             extra_rows += 1;
+            opening_counted = true;
         }
     }
 
