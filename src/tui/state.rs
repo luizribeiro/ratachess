@@ -51,13 +51,10 @@ pub struct KingIcons {
 }
 
 pub struct BoardImageState {
-    pub squares: Vec<SquareImage>,
-}
-
-pub struct SquareImage {
-    pub protocol: Option<StatefulProtocol>,
-    pub piece: char,
-    pub bg: [u8; 3],
+    pub protocol: StatefulProtocol,
+    pub fen: String,
+    pub flipped: bool,
+    pub last_uci: Option<String>,
 }
 
 impl App {
