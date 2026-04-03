@@ -30,13 +30,7 @@ pub fn analyze_game(
         let eb = eval_cache.get(&pm.fen_before).unwrap();
         let ea = eval_cache.get(&pm.fen_after).unwrap();
 
-        let other_color = match pm.color {
-            Color::White => Color::Black,
-            Color::Black => Color::White,
-        };
-        let norm_before = normalize_eval(&eb.cp, &eb.mate, pm.color);
-        let norm_after = normalize_eval(&ea.cp, &ea.mate, other_color);
-        let loss = (norm_before - norm_after).max(0);
+        let loss = eval_loss(eb, ea, pm.color);
 
         let time_spent = match (prev_clock, pm.clock_seconds) {
             (Some(prev), Some(curr)) if prev > curr => Some(prev - curr),
@@ -54,7 +48,7 @@ pub fn analyze_game(
             eval_after_cp: ea.cp,
             eval_after_mate: ea.mate,
             best_move_uci: eb.best_move.clone(),
-            classification: MoveClassification::from_eval_loss(loss),
+            classification: classify_move(&pm.uci, &eb.best_move, loss),
             eval_loss_cp: loss,
             phase: detect_phase(&pm.fen_before),
             clock_seconds: pm.clock_seconds,
@@ -77,10 +71,7 @@ fn collect_positions_to_evaluate(moves: &[ParsedMove]) -> Vec<String> {
 }
 
 fn normalize_eval(cp: &Option<i32>, mate: &Option<i32>, color: Color) -> i32 {
-    let sign = match color {
-        Color::White => 1,
-        Color::Black => -1,
-    };
+    let sign = color_sign(color);
 
     if let Some(m) = mate {
         let mate_score = if *m > 0 {
@@ -92,6 +83,31 @@ fn normalize_eval(cp: &Option<i32>, mate: &Option<i32>, color: Color) -> i32 {
     }
 
     cp.unwrap_or(0) * sign
+}
+
+fn color_sign(color: Color) -> i32 {
+    match color {
+        Color::White => 1,
+        Color::Black => -1,
+    }
+}
+
+fn eval_loss(before: &Eval, after: &Eval, color: Color) -> i32 {
+    let other = match color {
+        Color::White => Color::Black,
+        Color::Black => Color::White,
+    };
+    let norm_before = normalize_eval(&before.cp, &before.mate, color);
+    let norm_after = normalize_eval(&after.cp, &after.mate, other);
+    (color_sign(color) * (norm_before - norm_after)).max(0)
+}
+
+fn classify_move(played_uci: &str, best_move_uci: &str, loss: i32) -> MoveClassification {
+    if played_uci == best_move_uci {
+        MoveClassification::Best
+    } else {
+        MoveClassification::from_eval_loss(loss)
+    }
 }
 
 #[cfg(test)]
@@ -125,26 +141,56 @@ mod tests {
         assert_eq!(normalize_eval(&None, &None, Color::White), 0);
     }
 
-    #[test]
-    fn eval_loss_zero_when_position_unchanged() {
-        let before_cp = Some(30);
-        let after_cp = Some(-30);
-
-        let norm_before = normalize_eval(&before_cp, &None, Color::White);
-        let norm_after = normalize_eval(&after_cp, &None, Color::Black);
-        let loss = (norm_before - norm_after).max(0);
-        assert_eq!(loss, 0);
+    fn make_eval(cp: i32) -> Eval {
+        Eval {
+            cp: Some(cp),
+            mate: None,
+            best_move: String::new(),
+        }
     }
 
     #[test]
-    fn eval_loss_positive_when_blunder() {
-        let before_cp = Some(30);
-        let after_cp = Some(200);
+    fn eval_loss_zero_for_white_unchanged() {
+        assert_eq!(eval_loss(&make_eval(30), &make_eval(-30), Color::White), 0);
+    }
 
-        let norm_before = normalize_eval(&before_cp, &None, Color::White);
-        let norm_after = normalize_eval(&after_cp, &None, Color::Black);
-        let loss = (norm_before - norm_after).max(0);
-        assert_eq!(loss, 230);
+    #[test]
+    fn eval_loss_zero_for_black_unchanged() {
+        assert_eq!(eval_loss(&make_eval(-30), &make_eval(30), Color::Black), 0);
+    }
+
+    #[test]
+    fn eval_loss_positive_when_white_blunder() {
+        assert_eq!(
+            eval_loss(&make_eval(30), &make_eval(200), Color::White),
+            230
+        );
+    }
+
+    #[test]
+    fn eval_loss_positive_for_black_blunder() {
+        assert_eq!(
+            eval_loss(&make_eval(-50), &make_eval(300), Color::Black),
+            250
+        );
+    }
+
+    #[test]
+    fn eval_loss_zero_for_black_good_move() {
+        assert_eq!(eval_loss(&make_eval(-50), &make_eval(-50), Color::Black), 0);
+    }
+
+    #[test]
+    fn best_move_always_classified_best() {
+        assert_eq!(classify_move("e2e4", "e2e4", 60), MoveClassification::Best,);
+    }
+
+    #[test]
+    fn non_best_move_classified_by_eval_loss() {
+        assert_eq!(
+            classify_move("e2e4", "d2d4", 60),
+            MoveClassification::Inaccuracy,
+        );
     }
 
     #[test]
