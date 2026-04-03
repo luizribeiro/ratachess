@@ -15,7 +15,7 @@ use crate::models::{
     AnalyzedMove, Color as ChessColor, GamePhase, GameResult, MoveClassification, ParsedMove,
 };
 
-pub fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
+fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
     let parsed_board = board::parse_fen_board(&fen);
@@ -141,57 +141,62 @@ fn draw_board_panel(
     let fen = current_fen(state);
     let last_uci = current_move_uci(state);
 
-    if let Some(ref mut bis) = state.board_image_state {
-        let picker = picker.expect("picker must exist when board_image_state exists");
-        let parsed_board = board::parse_fen_board(&fen);
-        let highlights = last_uci
-            .as_deref()
-            .map(board::parse_uci_squares)
-            .unwrap_or_default();
-
-        for visual_rank in 0..8u32 {
-            for visual_file in 0..8u32 {
-                let idx = (visual_rank * 8 + visual_file) as usize;
-                let (board_rank, board_file) =
-                    board_coords(state.board_flipped, visual_rank, visual_file);
-                let highlighted = highlights.contains(&(board_rank, board_file));
-                let bg = board::square_rgb(board_rank, board_file, highlighted);
-                let piece = parsed_board[board_rank][board_file];
-
-                let sq = &mut bis.squares[idx];
-                if sq.piece != piece || sq.bg != bg {
-                    sq.protocol = if piece != ' ' {
-                        Some(picker.new_resize_protocol(board_image::tile_image(piece, bg)))
-                    } else {
-                        None
-                    };
-                    sq.piece = piece;
-                    sq.bg = bg;
-                }
-            }
-        }
-
-        for visual_rank in 0..8u16 {
-            for visual_file in 0..8u16 {
-                let idx = (visual_rank * 8 + visual_file) as usize;
-                let rect = square_rect(area, visual_rank, visual_file);
-                let sq = &mut bis.squares[idx];
-
-                let bg_color = Color::Rgb(sq.bg[0], sq.bg[1], sq.bg[2]);
-                frame.render_widget(Block::default().style(Style::default().bg(bg_color)), rect);
-
-                if let Some(ref mut protocol) = sq.protocol {
-                    frame.render_stateful_widget(
-                        StatefulImage::default().resize(Resize::Fit(None)),
-                        rect,
-                        protocol,
-                    );
-                }
-            }
-        }
-    } else {
+    let Some(picker) = picker else {
         let board_lines = board::render_board(&fen, state.board_flipped, last_uci.as_deref());
         frame.render_widget(Paragraph::new(Text::from(board_lines)), area);
+        return;
+    };
+
+    if state.board_image_state.is_none() {
+        build_board_image(state, picker);
+    }
+
+    let bis = state.board_image_state.as_mut().unwrap();
+    let parsed_board = board::parse_fen_board(&fen);
+    let highlights = last_uci
+        .as_deref()
+        .map(board::parse_uci_squares)
+        .unwrap_or_default();
+
+    for visual_rank in 0..8u32 {
+        for visual_file in 0..8u32 {
+            let idx = (visual_rank * 8 + visual_file) as usize;
+            let (board_rank, board_file) =
+                board_coords(state.board_flipped, visual_rank, visual_file);
+            let highlighted = highlights.contains(&(board_rank, board_file));
+            let bg = board::square_rgb(board_rank, board_file, highlighted);
+            let piece = parsed_board[board_rank][board_file];
+
+            let sq = &mut bis.squares[idx];
+            if sq.piece != piece || sq.bg != bg {
+                sq.protocol = if piece != ' ' {
+                    Some(picker.new_resize_protocol(board_image::tile_image(piece, bg)))
+                } else {
+                    None
+                };
+                sq.piece = piece;
+                sq.bg = bg;
+            }
+        }
+    }
+
+    for visual_rank in 0..8u16 {
+        for visual_file in 0..8u16 {
+            let idx = (visual_rank * 8 + visual_file) as usize;
+            let rect = square_rect(area, visual_rank, visual_file);
+            let sq = &mut bis.squares[idx];
+
+            let bg_color = Color::Rgb(sq.bg[0], sq.bg[1], sq.bg[2]);
+            frame.render_widget(Block::default().style(Style::default().bg(bg_color)), rect);
+
+            if let Some(ref mut protocol) = sq.protocol {
+                frame.render_stateful_widget(
+                    StatefulImage::default().resize(Resize::Fit(None)),
+                    rect,
+                    protocol,
+                );
+            }
+        }
     }
 }
 

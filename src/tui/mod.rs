@@ -52,18 +52,6 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| draw(frame, app))?;
 
-        let needs_build = app.picker.is_some()
-            && app
-                .review_state
-                .as_ref()
-                .is_some_and(|s| s.board_image_state.is_none());
-        if needs_build {
-            let picker = app.picker.as_ref().unwrap();
-            let state = app.review_state.as_mut().unwrap();
-            review::build_board_image(state, picker);
-            continue;
-        }
-
         if let Event::Key(key) = event::read()? {
             if key.kind != KeyEventKind::Press {
                 continue;
