@@ -194,9 +194,9 @@ fn convert_game(lg: &LichessGame, username: &str) -> Option<Game> {
     };
 
     let parsed = pgn::parse_pgn(pgn_text);
-    let (eco_code, opening_name, opening_half_moves) = match opening::classify(&parsed) {
-        Some((eco, name, half_moves)) => (Some(eco), Some(name), Some(half_moves as i32)),
-        None => (None, None, None),
+    let (eco_code, opening_name) = match opening::classify(&parsed) {
+        Some((eco, name, _)) => (Some(eco), Some(name)),
+        None => (None, None),
     };
 
     Some(Game {
@@ -208,7 +208,6 @@ fn convert_game(lg: &LichessGame, username: &str) -> Option<Game> {
         time_control: time_control_string(lg),
         eco_code,
         opening_name,
-        opening_half_moves,
         user_color,
         user_rating: user_player.rating.unwrap_or(0),
         opponent_rating: opp_player.rating.unwrap_or(0),

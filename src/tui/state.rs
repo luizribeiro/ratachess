@@ -7,7 +7,7 @@ use rusqlite::Connection;
 
 use crate::db;
 use crate::models::{AnalyzedMove, Game, GameResult, ParsedMove, TimeClass};
-use crate::pgn;
+use crate::{opening, pgn};
 
 #[derive(PartialEq, Eq)]
 pub enum Screen {
@@ -39,6 +39,7 @@ pub struct GameReviewState {
     pub game: Game,
     pub analyzed_moves: Vec<AnalyzedMove>,
     pub parsed_moves: Vec<ParsedMove>,
+    pub opening_half_moves: Option<usize>,
     pub current_half_move: usize,
     pub board_flipped: bool,
     pub board_image_state: Option<BoardImageState>,
@@ -125,12 +126,14 @@ impl App {
         let analyzed_moves =
             db::get_analyzed_moves_for_game(&self.conn, &game.uuid).unwrap_or_default();
         let parsed_moves = pgn::parse_pgn(&game.pgn);
+        let opening_half_moves = opening::classify(&parsed_moves).map(|(_, _, hm)| hm);
         let board_flipped = game.user_color == crate::models::Color::Black;
 
         self.review_state = Some(GameReviewState {
             game: game.clone(),
             analyzed_moves,
             parsed_moves,
+            opening_half_moves,
             current_half_move: 0,
             board_flipped,
             board_image_state: None,

@@ -281,6 +281,11 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
     let mut lines: Vec<Line> = Vec::new();
     let mut last_phase: Option<GamePhase> = None;
+    let opening_label = state
+        .game
+        .opening_name
+        .as_deref()
+        .or(state.game.eco_code.as_deref());
     let mut i = 0;
     while i < state.parsed_moves.len() {
         let pm = &state.parsed_moves[i];
@@ -339,13 +344,8 @@ fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) 
 
         lines.push(Line::from(spans));
 
-        let opening_label = state
-            .game
-            .opening_name
-            .as_deref()
-            .or(state.game.eco_code.as_deref());
-        if let (Some(opening_hm), Some(name)) = (state.game.opening_half_moves, opening_label)
-            && i == opening_hm as usize
+        if let (Some(opening_hm), Some(name)) = (state.opening_half_moves, opening_label)
+            && i == opening_hm
         {
             lines.push(section_label_line(name));
         }
@@ -855,7 +855,7 @@ fn current_move_line(state: &GameReviewState) -> usize {
         }
 
         if move_num < target.move_number
-            && state.game.opening_half_moves == Some(i as i32)
+            && state.opening_half_moves == Some(i)
             && state
                 .game
                 .opening_name

@@ -65,10 +65,6 @@ pub fn open(path: &str) -> rusqlite::Result<Connection> {
         &conn,
         "ALTER TABLE games ADD COLUMN opponent_result_detail TEXT",
     )?;
-    add_column_if_missing(
-        &conn,
-        "ALTER TABLE games ADD COLUMN opening_half_moves INTEGER",
-    )?;
     Ok(conn)
 }
 
@@ -119,8 +115,8 @@ pub(crate) fn latest_game_time(
 
 pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO games (uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, opening_half_moves, user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+        "INSERT INTO games (uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(uuid) DO UPDATE SET
             pgn = excluded.pgn,
             url = excluded.url,
@@ -129,7 +125,6 @@ pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
             time_control = excluded.time_control,
             eco_code = excluded.eco_code,
             opening_name = excluded.opening_name,
-            opening_half_moves = excluded.opening_half_moves,
             user_color = excluded.user_color,
             user_rating = excluded.user_rating,
             opponent_rating = excluded.opponent_rating,
@@ -145,7 +140,6 @@ pub fn upsert_game(conn: &Connection, game: &Game) -> rusqlite::Result<()> {
             game.time_control,
             game.eco_code,
             game.opening_name,
-            game.opening_half_moves,
             game.user_color.as_str(),
             game.user_rating,
             game.opponent_rating,
@@ -256,29 +250,28 @@ fn row_to_game(row: &rusqlite::Row) -> rusqlite::Result<Game> {
         time_control: row.get(5)?,
         eco_code: row.get(6)?,
         opening_name: row.get(7)?,
-        opening_half_moves: row.get(8)?,
-        user_color: match row.get::<_, String>(9)?.as_str() {
+        user_color: match row.get::<_, String>(8)?.as_str() {
             "white" => Color::White,
             _ => Color::Black,
         },
-        user_rating: row.get(10)?,
-        opponent_rating: row.get(11)?,
-        user_result: match row.get::<_, String>(12)?.as_str() {
+        user_rating: row.get(9)?,
+        opponent_rating: row.get(10)?,
+        user_result: match row.get::<_, String>(11)?.as_str() {
             "win" => GameResult::Win,
             "loss" => GameResult::Loss,
             _ => GameResult::Draw,
         },
         user_result_detail: row
-            .get::<_, Option<String>>(13)?
+            .get::<_, Option<String>>(12)?
             .and_then(|s| ResultDetail::from_str_opt(&s)),
         opponent_result_detail: row
-            .get::<_, Option<String>>(14)?
+            .get::<_, Option<String>>(13)?
             .and_then(|s| ResultDetail::from_str_opt(&s)),
     })
 }
 
 const GAME_COLUMNS: &str =
-    "uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name, opening_half_moves,
+    "uuid, pgn, url, end_time, time_class, time_control, eco_code, opening_name,
      user_color, user_rating, opponent_rating, user_result, result_detail, opponent_result_detail";
 
 pub fn get_unanalyzed_games(
@@ -880,7 +873,6 @@ mod tests {
             time_control: "300".to_string(),
             eco_code: Some("C20".to_string()),
             opening_name: Some("King's Pawn".to_string()),
-            opening_half_moves: Some(2),
             user_color: Color::White,
             user_rating: 500,
             opponent_rating: 520,
