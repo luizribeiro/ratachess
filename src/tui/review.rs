@@ -45,7 +45,13 @@ pub(super) fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
             });
         }
     }
-    state.board_image_state = Some(BoardImageState { squares });
+    let sentinel_img = image::DynamicImage::from(image::RgbaImage::from_pixel(
+        1,
+        1,
+        image::Rgba([0, 0, 0, 0]),
+    ));
+    let sentinel = picker.new_resize_protocol(sentinel_img);
+    state.board_image_state = Some(BoardImageState { squares, sentinel });
 }
 
 fn board_coords(flipped: bool, visual_rank: u32, visual_file: u32) -> (usize, usize) {
@@ -146,6 +152,7 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
         .map(board::parse_uci_squares)
         .unwrap_or_default();
 
+    let mut any_changed = false;
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {
             let idx = (visual_rank * 8 + visual_file) as usize;
@@ -164,6 +171,7 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
                 };
                 sq.piece = piece;
                 sq.bg = bg;
+                any_changed = true;
             }
         }
     }
@@ -212,6 +220,21 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
             label_rect,
         );
     }
+
+    if any_changed {
+        let sentinel_img = image::DynamicImage::from(image::RgbaImage::from_pixel(
+            1,
+            1,
+            image::Rgba([0, 0, 0, 0]),
+        ));
+        bis.sentinel = picker.new_resize_protocol(sentinel_img);
+    }
+    let sentinel_rect = Rect::new(rank_margin.x, file_margin.y, 1, 1);
+    frame.render_stateful_widget(
+        StatefulImage::default().resize(Resize::Fit(None)),
+        sentinel_rect,
+        &mut bis.sentinel,
+    );
 }
 
 fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
