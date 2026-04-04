@@ -79,9 +79,7 @@ pub(super) fn needs_animation(state: &GameReviewState) -> bool {
         .as_deref()
         .or(state.game.eco_code.as_deref());
     match (state.opening_half_moves, name) {
-        (Some(hm), Some(n)) => {
-            state.current_half_move >= hm && n.chars().count() > OPENING_LABEL_MAX_WIDTH
-        }
+        (Some(_), Some(n)) => n.chars().count() > OPENING_LABEL_MAX_WIDTH,
         _ => false,
     }
 }
@@ -1233,13 +1231,6 @@ mod tests {
         let long = "Queen's Gambit Declined: Exchange Variation";
         let state = make_review_state(Some(long), Some(4), 5);
         assert!(needs_animation(&state));
-    }
-
-    #[test]
-    fn needs_animation_false_before_opening_shown() {
-        let long = "Queen's Gambit Declined: Exchange Variation";
-        let state = make_review_state(Some(long), Some(4), 2);
-        assert!(!needs_animation(&state));
     }
 
     #[test]
