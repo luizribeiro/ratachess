@@ -117,9 +117,6 @@ fn draw_main_area(frame: &mut Frame, area: Rect, state: &mut GameReviewState, pi
         board_height + FILE_LABEL_HEIGHT,
     );
     draw_board_panel(frame, board_area, state, picker);
-    if state.show_debug {
-        draw_debug_overlay(frame, board_area, state);
-    }
 }
 
 fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
@@ -247,49 +244,47 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
     );
 }
 
-fn draw_debug_overlay(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+pub(super) fn copy_debug_to_clipboard(state: &GameReviewState) {
     let Some(bis) = state.board_image_state.as_ref() else {
         return;
     };
 
     let fen = current_fen(state);
     let board_fen = fen.split_whitespace().next().unwrap_or(&fen);
-    let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(format!(
-        " hm={} flip={}",
-        state.current_half_move, state.board_flipped,
-    )));
-    lines.push(Line::from(format!(" {board_fen}")));
-    lines.push(Line::raw(""));
+    let mut text = format!(
+        "hm={} flip={}\n{board_fen}\n\n",
+        state.current_half_move, state.board_flipped
+    );
 
     for visual_rank in 0..8u32 {
-        let mut row = String::with_capacity(19);
-        row.push(' ');
         for visual_file in 0..8u32 {
             let idx = (visual_rank * 8 + visual_file) as usize;
             let changed = bis.last_changed & (1u64 << idx) != 0;
             if changed {
                 let piece = bis.squares[idx].piece;
-                row.push(if piece == ' ' {
+                text.push(if piece == ' ' {
                     '\u{00b7}'
                 } else {
                     piece.to_ascii_uppercase()
                 });
             } else {
-                row.push('.');
+                text.push('.');
             }
-            row.push(' ');
+            text.push(' ');
         }
-        lines.push(Line::from(row));
+        text.push('\n');
     }
 
-    let overlay = Paragraph::new(lines)
-        .style(Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 0)))
-        .wrap(Wrap { trim: false });
-    let overlay_height = 11u16.min(area.height);
-    let overlay_width = 24u16.min(area.width);
-    let overlay_area = Rect::new(area.x, area.y, overlay_width, overlay_height);
-    frame.render_widget(overlay, overlay_area);
+    let _ = std::process::Command::new("pbcopy")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(ref mut stdin) = child.stdin {
+                stdin.write_all(text.as_bytes())?;
+            }
+            child.wait()
+        });
 }
 
 fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
@@ -698,7 +693,7 @@ fn draw_footer(frame: &mut Frame, area: Rect) {
         Span::styled("f", Style::default().fg(Color::Cyan)),
         Span::raw(" flip "),
         Span::styled("d", Style::default().fg(Color::Cyan)),
-        Span::raw(" debug "),
+        Span::raw(" copy dbg "),
         Span::styled("Esc", Style::default().fg(Color::Cyan)),
         Span::raw(" back "),
         Span::styled("q", Style::default().fg(Color::Cyan)),

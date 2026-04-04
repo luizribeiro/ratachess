@@ -244,7 +244,7 @@ fn handle_review_input(app: &mut App, key: KeyCode) {
             state.board_flipped = !state.board_flipped;
         }
         KeyCode::Char('d') => {
-            state.show_debug = !state.show_debug;
+            review::copy_debug_to_clipboard(state);
         }
         _ => {}
     }
@@ -339,7 +339,6 @@ mod tests {
             board_image_state: None,
             king_icons: None,
             tick: 0,
-            show_debug: false,
         }
     }
 
@@ -363,15 +362,10 @@ mod tests {
     }
 
     #[test]
-    fn review_d_toggles_debug() {
+    fn review_d_does_not_panic_without_board_state() {
         let mut app = test_app();
         app.review_state = Some(test_review_state(0));
-
         handle_review_input(&mut app, KeyCode::Char('d'));
-        assert!(app.review_state.as_ref().unwrap().show_debug);
-
-        handle_review_input(&mut app, KeyCode::Char('d'));
-        assert!(!app.review_state.as_ref().unwrap().show_debug);
     }
 
     fn dummy_game(uuid: &str) -> crate::models::Game {
