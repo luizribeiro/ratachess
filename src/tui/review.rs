@@ -51,7 +51,11 @@ pub(super) fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
         image::Rgba([0, 0, 0, 0]),
     ));
     let sentinel = picker.new_resize_protocol(sentinel_img);
-    state.board_image_state = Some(BoardImageState { squares, sentinel });
+    state.board_image_state = Some(BoardImageState {
+        squares,
+        sentinel,
+        last_changed: 0,
+    });
 }
 
 fn board_coords(flipped: bool, visual_rank: u32, visual_file: u32) -> (usize, usize) {
@@ -113,6 +117,9 @@ fn draw_main_area(frame: &mut Frame, area: Rect, state: &mut GameReviewState, pi
         board_height + FILE_LABEL_HEIGHT,
     );
     draw_board_panel(frame, board_area, state, picker);
+    if state.show_debug {
+        draw_debug_overlay(frame, board_area, state);
+    }
 }
 
 fn square_rect(inner: Rect, rank: u16, file: u16) -> Rect {
@@ -153,6 +160,7 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
         .unwrap_or_default();
 
     let mut any_changed = false;
+    let mut changed_mask: u64 = 0;
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {
             let idx = (visual_rank * 8 + visual_file) as usize;
@@ -172,9 +180,11 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
                 sq.piece = piece;
                 sq.bg = bg;
                 any_changed = true;
+                changed_mask |= 1u64 << idx;
             }
         }
     }
+    bis.last_changed = changed_mask;
 
     for visual_rank in 0..8u16 {
         for visual_file in 0..8u16 {
@@ -235,6 +245,51 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
         sentinel_rect,
         &mut bis.sentinel,
     );
+}
+
+fn draw_debug_overlay(frame: &mut Frame, area: Rect, state: &GameReviewState) {
+    let Some(bis) = state.board_image_state.as_ref() else {
+        return;
+    };
+
+    let fen = current_fen(state);
+    let board_fen = fen.split_whitespace().next().unwrap_or(&fen);
+    let mut lines: Vec<Line> = Vec::new();
+    lines.push(Line::from(format!(
+        " hm={} flip={}",
+        state.current_half_move, state.board_flipped,
+    )));
+    lines.push(Line::from(format!(" {board_fen}")));
+    lines.push(Line::raw(""));
+
+    for visual_rank in 0..8u32 {
+        let mut row = String::with_capacity(19);
+        row.push(' ');
+        for visual_file in 0..8u32 {
+            let idx = (visual_rank * 8 + visual_file) as usize;
+            let changed = bis.last_changed & (1u64 << idx) != 0;
+            if changed {
+                let piece = bis.squares[idx].piece;
+                row.push(if piece == ' ' {
+                    '\u{00b7}'
+                } else {
+                    piece.to_ascii_uppercase()
+                });
+            } else {
+                row.push('.');
+            }
+            row.push(' ');
+        }
+        lines.push(Line::from(row));
+    }
+
+    let overlay = Paragraph::new(lines)
+        .style(Style::default().fg(Color::White).bg(Color::Rgb(0, 0, 0)))
+        .wrap(Wrap { trim: false });
+    let overlay_height = 11u16.min(area.height);
+    let overlay_width = 24u16.min(area.width);
+    let overlay_area = Rect::new(area.x, area.y, overlay_width, overlay_height);
+    frame.render_widget(overlay, overlay_area);
 }
 
 fn draw_move_list_panel(frame: &mut Frame, area: Rect, state: &GameReviewState) {
@@ -642,6 +697,8 @@ fn draw_footer(frame: &mut Frame, area: Rect) {
         Span::raw(" start/end "),
         Span::styled("f", Style::default().fg(Color::Cyan)),
         Span::raw(" flip "),
+        Span::styled("d", Style::default().fg(Color::Cyan)),
+        Span::raw(" debug "),
         Span::styled("Esc", Style::default().fg(Color::Cyan)),
         Span::raw(" back "),
         Span::styled("q", Style::default().fg(Color::Cyan)),

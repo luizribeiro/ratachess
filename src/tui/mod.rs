@@ -243,6 +243,9 @@ fn handle_review_input(app: &mut App, key: KeyCode) {
         KeyCode::Char('f') => {
             state.board_flipped = !state.board_flipped;
         }
+        KeyCode::Char('d') => {
+            state.show_debug = !state.show_debug;
+        }
         _ => {}
     }
 }
@@ -325,20 +328,25 @@ mod tests {
         assert_eq!(app.games_state.table_state.selected(), None);
     }
 
-    #[test]
-    fn review_gg_goes_to_start() {
-        let mut app = test_app();
-        app.review_state = Some(state::GameReviewState {
+    fn test_review_state(current_half_move: usize) -> state::GameReviewState {
+        state::GameReviewState {
             game: dummy_game("1"),
             analyzed_moves: vec![],
             parsed_moves: vec![dummy_parsed_move(); 10],
             opening_half_moves: None,
-            current_half_move: 5,
+            current_half_move,
             board_flipped: false,
             board_image_state: None,
             king_icons: None,
             tick: 0,
-        });
+            show_debug: false,
+        }
+    }
+
+    #[test]
+    fn review_gg_goes_to_start() {
+        let mut app = test_app();
+        app.review_state = Some(test_review_state(5));
 
         handle_review_input(&mut app, KeyCode::Char('g'));
         handle_review_input(&mut app, KeyCode::Char('g'));
@@ -348,20 +356,22 @@ mod tests {
     #[test]
     fn review_big_g_goes_to_end() {
         let mut app = test_app();
-        app.review_state = Some(state::GameReviewState {
-            game: dummy_game("1"),
-            analyzed_moves: vec![],
-            parsed_moves: vec![dummy_parsed_move(); 10],
-            opening_half_moves: None,
-            current_half_move: 3,
-            board_flipped: false,
-            board_image_state: None,
-            king_icons: None,
-            tick: 0,
-        });
+        app.review_state = Some(test_review_state(3));
 
         handle_review_input(&mut app, KeyCode::Char('G'));
         assert_eq!(app.review_state.as_ref().unwrap().current_half_move, 10);
+    }
+
+    #[test]
+    fn review_d_toggles_debug() {
+        let mut app = test_app();
+        app.review_state = Some(test_review_state(0));
+
+        handle_review_input(&mut app, KeyCode::Char('d'));
+        assert!(app.review_state.as_ref().unwrap().show_debug);
+
+        handle_review_input(&mut app, KeyCode::Char('d'));
+        assert!(!app.review_state.as_ref().unwrap().show_debug);
     }
 
     fn dummy_game(uuid: &str) -> crate::models::Game {
