@@ -70,6 +70,22 @@ fn file_label(board_file: usize) -> char {
     (b'a' + board_file as u8) as char
 }
 
+const OPENING_LABEL_MAX_WIDTH: usize = INFO_PANEL_WIDTH as usize - 1 - DECORATOR_OVERHEAD;
+
+pub(super) fn needs_animation(state: &GameReviewState) -> bool {
+    let name = state
+        .game
+        .opening_name
+        .as_deref()
+        .or(state.game.eco_code.as_deref());
+    match (state.opening_half_moves, name) {
+        (Some(hm), Some(n)) => {
+            state.current_half_move >= hm && n.chars().count() > OPENING_LABEL_MAX_WIDTH
+        }
+        _ => false,
+    }
+}
+
 pub fn draw(frame: &mut Frame, state: &mut GameReviewState, picker: &Picker) {
     let chunks = Layout::vertical([Constraint::Min(10), Constraint::Length(1)]).split(frame.area());
 
@@ -1165,6 +1181,65 @@ mod tests {
         let line_wrap = opening_label_line(label, max_w, cycle - 1, width);
         let text_wrap: String = line_wrap.spans.iter().map(|s| s.content.as_ref()).collect();
         assert_eq!(text_wrap, format!(" ── {} ── ", slice(0)));
+    }
+
+    fn make_review_state(
+        opening_name: Option<&str>,
+        opening_half_moves: Option<usize>,
+        current_half_move: usize,
+    ) -> GameReviewState {
+        GameReviewState {
+            game: crate::models::Game {
+                uuid: String::new(),
+                url: String::new(),
+                pgn: String::new(),
+                time_class: crate::models::TimeClass::Blitz,
+                time_control: String::new(),
+                eco_code: None,
+                opening_name: opening_name.map(String::from),
+                end_time: 0,
+                user_color: crate::models::Color::White,
+                user_rating: 1500,
+                opponent_rating: 1500,
+                user_result: crate::models::GameResult::Win,
+                user_result_detail: None,
+                opponent_result_detail: None,
+            },
+            analyzed_moves: vec![],
+            parsed_moves: vec![],
+            opening_half_moves,
+            current_half_move,
+            board_flipped: false,
+            board_image_state: None,
+            king_icons: None,
+            tick: 0,
+        }
+    }
+
+    #[test]
+    fn needs_animation_false_without_opening() {
+        let state = make_review_state(None, None, 5);
+        assert!(!needs_animation(&state));
+    }
+
+    #[test]
+    fn needs_animation_false_for_short_name() {
+        let state = make_review_state(Some("Italian"), Some(4), 5);
+        assert!(!needs_animation(&state));
+    }
+
+    #[test]
+    fn needs_animation_true_for_long_name_past_opening() {
+        let long = "Queen's Gambit Declined: Exchange Variation";
+        let state = make_review_state(Some(long), Some(4), 5);
+        assert!(needs_animation(&state));
+    }
+
+    #[test]
+    fn needs_animation_false_before_opening_shown() {
+        let long = "Queen's Gambit Declined: Exchange Variation";
+        let state = make_review_state(Some(long), Some(4), 2);
+        assert!(!needs_animation(&state));
     }
 
     #[test]

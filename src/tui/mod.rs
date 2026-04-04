@@ -65,7 +65,17 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
             continue;
         }
 
-        let had_event = if event::poll(Duration::from_millis(TICK_MS))? {
+        let animating = app
+            .review_state
+            .as_ref()
+            .is_some_and(review::needs_animation);
+        let timeout = if animating {
+            Duration::from_millis(TICK_MS)
+        } else {
+            Duration::from_secs(3600)
+        };
+
+        let had_event = if event::poll(timeout)? {
             if let Event::Key(key) = event::read()? {
                 if key.kind != KeyEventKind::Press {
                     continue;
