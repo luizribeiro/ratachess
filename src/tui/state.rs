@@ -55,7 +55,6 @@ pub struct KingIcons {
 pub struct BoardImageState {
     pub squares: Vec<SquareImage>,
     pub sentinel: StatefulProtocol,
-    pub last_changed: u64,
 }
 
 pub struct SquareImage {

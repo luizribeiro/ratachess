@@ -51,11 +51,7 @@ pub(super) fn build_board_image(state: &mut GameReviewState, picker: &Picker) {
         image::Rgba([0, 0, 0, 0]),
     ));
     let sentinel = picker.new_resize_protocol(sentinel_img);
-    state.board_image_state = Some(BoardImageState {
-        squares,
-        sentinel,
-        last_changed: 0,
-    });
+    state.board_image_state = Some(BoardImageState { squares, sentinel });
 }
 
 fn board_coords(flipped: bool, visual_rank: u32, visual_file: u32) -> (usize, usize) {
@@ -157,7 +153,6 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
         .unwrap_or_default();
 
     let mut any_changed = false;
-    let mut changed_mask: u64 = 0;
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {
             let idx = (visual_rank * 8 + visual_file) as usize;
@@ -177,11 +172,9 @@ fn draw_board_panel(frame: &mut Frame, area: Rect, state: &mut GameReviewState, 
                 sq.piece = piece;
                 sq.bg = bg;
                 any_changed = true;
-                changed_mask |= 1u64 << idx;
             }
         }
     }
-    bis.last_changed = changed_mask;
 
     for visual_rank in 0..8u16 {
         for visual_file in 0..8u16 {
@@ -256,23 +249,31 @@ pub(super) fn copy_debug_to_clipboard(state: &GameReviewState) {
         state.current_half_move, state.board_flipped
     );
 
+    let mut last_piece_square = None;
     for visual_rank in 0..8u32 {
         for visual_file in 0..8u32 {
             let idx = (visual_rank * 8 + visual_file) as usize;
-            let changed = bis.last_changed & (1u64 << idx) != 0;
-            if changed {
-                let piece = bis.squares[idx].piece;
-                text.push(if piece == ' ' {
-                    '\u{00b7}'
-                } else {
-                    piece.to_ascii_uppercase()
-                });
-            } else {
-                text.push('.');
+            let sq = &bis.squares[idx];
+            let has_protocol = sq.protocol.is_some();
+            if has_protocol {
+                let (br, bf) = board_coords(state.board_flipped, visual_rank, visual_file);
+                last_piece_square = Some((visual_rank, visual_file, br, bf, sq.piece));
             }
+            text.push(if has_protocol { sq.piece } else { '.' });
             text.push(' ');
         }
         text.push('\n');
+    }
+
+    text.push('\n');
+    if let Some((vr, vf, br, bf, piece)) = last_piece_square {
+        text.push_str(&format!(
+            "last drawn: '{piece}' vis=({vr},{vf}) board=({},{})\n",
+            file_label(bf),
+            rank_label(br),
+        ));
+    } else {
+        text.push_str("last drawn: (none)\n");
     }
 
     let _ = std::process::Command::new("pbcopy")
