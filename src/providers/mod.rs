@@ -18,8 +18,8 @@ impl Provider {
 
     pub fn url_prefix(&self) -> &'static str {
         match self {
-            Self::Chesscom => "https://www.chess.com/",
-            Self::Lichess => "https://lichess.org/",
+            Self::Chesscom => chesscom::URL_PREFIX,
+            Self::Lichess => lichess::URL_PREFIX,
         }
     }
 

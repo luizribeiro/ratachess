@@ -3,6 +3,7 @@ use std::io::BufRead;
 use rusqlite::Connection;
 use serde::Deserialize;
 
+use super::Provider;
 use crate::models::{Color, Game, GameResult, ResultDetail, TimeClass};
 use crate::{db, opening, pgn};
 
@@ -45,10 +46,10 @@ struct Clock {
     increment: i32,
 }
 
-const LICHESS_URL_PREFIX: &str = "https://lichess.org/";
+pub(super) const URL_PREFIX: &str = "https://lichess.org/";
 
 pub fn fetch_games(username: &str, conn: &Connection) -> Result<usize, String> {
-    let since = db::latest_game_time(conn, LICHESS_URL_PREFIX)
+    let since = db::latest_game_time(conn, Provider::Lichess)
         .map_err(|e| format!("db query failed: {e}"))?
         .map(|t| t * 1000);
 
@@ -202,7 +203,7 @@ fn convert_game(lg: &LichessGame, username: &str) -> Option<Game> {
     Some(Game {
         uuid: lg.id.clone(),
         pgn: pgn_text.clone(),
-        url: format!("{LICHESS_URL_PREFIX}{}", lg.id),
+        url: format!("{URL_PREFIX}{}", lg.id),
         end_time: lg.last_move_at / 1000,
         time_class,
         time_control: time_control_string(lg),

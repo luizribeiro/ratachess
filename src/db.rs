@@ -4,6 +4,7 @@ use crate::models::{
     AnalyzedFilter, AnalyzedMove, Color, Filters, Game, GamePhase, GameResult, MoveClassification,
     ResultDetail, TimeClass,
 };
+use crate::providers::Provider;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS fetched_months (
@@ -105,11 +106,11 @@ pub fn unmark_month_fetched(conn: &Connection, year: i32, month: i32) -> rusqlit
 
 pub(crate) fn latest_game_time(
     conn: &Connection,
-    url_prefix: &str,
+    provider: Provider,
 ) -> rusqlite::Result<Option<i64>> {
     conn.query_row(
         "SELECT MAX(end_time) FROM games WHERE url LIKE ?1",
-        params![format!("{url_prefix}%")],
+        params![format!("{}%", provider.url_prefix())],
         |row| row.get(0),
     )
 }
@@ -1078,7 +1079,6 @@ mod tests {
     }
 
     use crate::models::{AnalyzedFilter, Filters};
-    use crate::providers::Provider;
 
     #[test]
     fn filters_no_constraints_returns_all_sorted_desc() {
@@ -1371,10 +1371,10 @@ mod tests {
     fn filters_providers_match_url_prefix() {
         let conn = test_db();
         let mut cc = sample_game("cc-1");
-        cc.url = "https://www.chess.com/game/live/abc".to_string();
+        cc.url = format!("{}game/live/abc", Provider::Chesscom.url_prefix());
         upsert_game(&conn, &cc).unwrap();
         let mut li = sample_game("li-1");
-        li.url = "https://lichess.org/xyz".to_string();
+        li.url = format!("{}xyz", Provider::Lichess.url_prefix());
         upsert_game(&conn, &li).unwrap();
 
         let f = Filters {
@@ -1519,28 +1519,28 @@ mod tests {
     fn latest_game_time_returns_max() {
         let conn = test_db();
         let mut g1 = sample_game("li-1");
-        g1.url = "https://lichess.org/abc123".to_string();
+        g1.url = format!("{}abc123", Provider::Lichess.url_prefix());
         g1.end_time = 1700000000;
         upsert_game(&conn, &g1).unwrap();
 
         let mut g2 = sample_game("li-2");
-        g2.url = "https://lichess.org/def456".to_string();
+        g2.url = format!("{}def456", Provider::Lichess.url_prefix());
         g2.end_time = 1700005000;
         upsert_game(&conn, &g2).unwrap();
 
         let mut g3 = sample_game("cc-1");
-        g3.url = "https://www.chess.com/game/live/xyz".to_string();
+        g3.url = format!("{}game/live/xyz", Provider::Chesscom.url_prefix());
         g3.end_time = 1800000000;
         upsert_game(&conn, &g3).unwrap();
 
-        let result = latest_game_time(&conn, "https://lichess.org/").unwrap();
+        let result = latest_game_time(&conn, Provider::Lichess).unwrap();
         assert_eq!(result, Some(1700005000));
     }
 
     #[test]
     fn latest_game_time_returns_none_when_empty() {
         let conn = test_db();
-        let result = latest_game_time(&conn, "https://lichess.org/").unwrap();
+        let result = latest_game_time(&conn, Provider::Lichess).unwrap();
         assert_eq!(result, None);
     }
 }

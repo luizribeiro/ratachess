@@ -5,6 +5,8 @@ use serde::Deserialize;
 use crate::models::{Color, Game, GameResult, ResultDetail, TimeClass};
 use crate::{db, opening, pgn};
 
+pub(super) const URL_PREFIX: &str = "https://www.chess.com/";
+
 #[derive(Debug, Deserialize)]
 struct ArchiveList {
     archives: Vec<String>,
