@@ -1077,7 +1077,8 @@ mod tests {
         assert_eq!(blitz_only[0].uuid, "blitz-1");
     }
 
-    use crate::models::{AnalyzedFilter, Filters, Provider};
+    use crate::models::{AnalyzedFilter, Filters};
+    use crate::providers::Provider;
 
     #[test]
     fn filters_no_constraints_returns_all_sorted_desc() {

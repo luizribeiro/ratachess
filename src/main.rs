@@ -103,10 +103,14 @@ fn cmd_sync() {
     let mut total = 0;
 
     if let Some(u) = &cfg.chesscom_username {
-        total += providers::chesscom::fetch_games(u, &conn).expect("chess.com fetch failed");
+        total += providers::Provider::Chesscom
+            .fetch_games(u, &conn)
+            .expect("chess.com fetch failed");
     }
     if let Some(u) = &cfg.lichess_username {
-        total += providers::lichess::fetch_games(u, &conn).expect("lichess fetch failed");
+        total += providers::Provider::Lichess
+            .fetch_games(u, &conn)
+            .expect("lichess fetch failed");
     }
 
     println!("\nDone! {total} games stored.");

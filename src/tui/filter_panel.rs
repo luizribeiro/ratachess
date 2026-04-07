@@ -8,9 +8,8 @@ use ratatui::{
 };
 
 use super::state::App;
-use crate::models::{
-    AnalyzedFilter, Color, Filters, GameResult, Provider, ResultDetail, TimeClass,
-};
+use crate::models::{AnalyzedFilter, Color, Filters, GameResult, ResultDetail, TimeClass};
+use crate::providers::Provider;
 
 pub const ROW_COUNT: usize = 15;
 
@@ -34,8 +33,6 @@ const RESULT_DETAILS: [ResultDetail; 10] = [
     ResultDetail::FiftyMoveRule,
     ResultDetail::TimeoutVsInsufficient,
 ];
-const PROVIDERS: [Provider; 2] = [Provider::Chesscom, Provider::Lichess];
-
 #[derive(Default, Debug, Clone)]
 pub struct FilterPanelState {
     pub focused_row: usize,
@@ -176,7 +173,7 @@ fn multi_chip_count(row: usize) -> usize {
         1 => RESULTS.len(),
         2 => RESULT_DETAILS.len(),
         3 => COLORS.len(),
-        14 => PROVIDERS.len(),
+        14 => Provider::ALL.len(),
         _ => 0,
     }
 }
@@ -409,7 +406,7 @@ fn chip_at(row: usize, idx: usize, filters: &Filters) -> (&'static str, bool) {
             (color_label(c), filters.colors.contains(&c))
         }
         14 => {
-            let p = PROVIDERS[idx];
+            let p = Provider::ALL[idx];
             (p.label(), filters.providers.contains(&p))
         }
         _ => ("", false),
@@ -571,7 +568,7 @@ fn toggle_multi(filters: &mut Filters, row: usize, idx: usize) {
         1 => toggle_in_vec(&mut filters.results, RESULTS[idx]),
         2 => toggle_in_vec(&mut filters.result_details, RESULT_DETAILS[idx]),
         3 => toggle_in_vec(&mut filters.colors, COLORS[idx]),
-        14 => toggle_in_vec(&mut filters.providers, PROVIDERS[idx]),
+        14 => toggle_in_vec(&mut filters.providers, Provider::ALL[idx]),
         _ => {}
     }
 }
