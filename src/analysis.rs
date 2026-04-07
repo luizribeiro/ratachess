@@ -1,8 +1,163 @@
+use rusqlite::Connection;
+
+use crate::db;
 use crate::engine::{Engine, Eval};
-use crate::models::{AnalyzedMove, Color, MoveClassification, ParsedMove};
+use crate::models::{self, AnalyzedMove, Color, MoveClassification, ParsedMove};
+use crate::pgn;
 use crate::phase::detect_phase;
 
 const MATE_CP_EQUIVALENT: i32 = 10000;
+
+struct AnalysisResult {
+    uuid: String,
+    analyzed_moves: Vec<AnalyzedMove>,
+    user_move_count: usize,
+    user_blunders: usize,
+}
+
+pub fn run_analyze(
+    conn: &Connection,
+    stockfish_path: &str,
+    depth: u8,
+    limit: Option<usize>,
+    time_class: Option<&str>,
+    workers: usize,
+    force: bool,
+) {
+    if force {
+        let reset = db::reset_analysis(conn, time_class).expect("failed to reset analysis");
+        println!("Reset analysis for {reset} games.");
+    }
+
+    let games = db::get_unanalyzed_games(conn, limit, time_class).expect("failed to query games");
+    if games.is_empty() {
+        println!("No unanalyzed games found.");
+        return;
+    }
+
+    let workers = workers.max(1);
+    println!(
+        "Analyzing {} games at depth {} with {} worker{}...",
+        games.len(),
+        depth,
+        workers,
+        if workers == 1 { "" } else { "s" }
+    );
+
+    let start = std::time::Instant::now();
+    let completed = std::sync::atomic::AtomicUsize::new(0);
+    let total = games.len();
+
+    let chunks: Vec<Vec<models::Game>> = {
+        let mut chunks: Vec<Vec<models::Game>> = (0..workers).map(|_| Vec::new()).collect();
+        for (i, game) in games.into_iter().enumerate() {
+            chunks[i % workers].push(game);
+        }
+        chunks
+    };
+
+    let completed_ref = &completed;
+    let start_ref = &start;
+
+    let (tx, rx) = std::sync::mpsc::channel::<AnalysisResult>();
+
+    std::thread::scope(|s| {
+        for chunk in chunks {
+            if chunk.is_empty() {
+                continue;
+            }
+            let sf_path = stockfish_path.to_string();
+            let tx = tx.clone();
+            s.spawn(move || {
+                let mut engine = Engine::new(&sf_path).expect("failed to start Stockfish");
+
+                for game in &chunk {
+                    let parsed_moves = pgn::parse_pgn(&game.pgn);
+                    let result = if parsed_moves.is_empty() {
+                        AnalysisResult {
+                            uuid: game.uuid.clone(),
+                            analyzed_moves: Vec::new(),
+                            user_move_count: 0,
+                            user_blunders: 0,
+                        }
+                    } else {
+                        match analyze_game(&mut engine, &parsed_moves, &game.uuid, depth) {
+                            Ok(analyzed_moves) => {
+                                let user_blunders = analyzed_moves
+                                    .iter()
+                                    .filter(|m| {
+                                        m.color == game.user_color
+                                            && m.classification == MoveClassification::Blunder
+                                    })
+                                    .count();
+                                let user_move_count = analyzed_moves
+                                    .iter()
+                                    .filter(|m| m.color == game.user_color)
+                                    .count();
+
+                                AnalysisResult {
+                                    uuid: game.uuid.clone(),
+                                    analyzed_moves,
+                                    user_move_count,
+                                    user_blunders,
+                                }
+                            }
+                            Err(e) => {
+                                eprintln!("ERROR analyzing {}: {e}", game.url);
+                                continue;
+                            }
+                        }
+                    };
+
+                    let _ = tx.send(result);
+
+                    let done = completed_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                    let elapsed = start_ref.elapsed().as_secs_f64();
+                    let per_game = elapsed / done as f64;
+                    let remaining = (total - done) as f64 * per_game;
+                    let eta_min = remaining / 60.0;
+
+                    eprint!(
+                        "\r[{done}/{total}] {:.1} games/min, ETA: {:.0}m   ",
+                        60.0 / per_game,
+                        eta_min
+                    );
+                }
+
+                engine.quit();
+            });
+        }
+
+        drop(tx);
+
+        let mut total_games = 0usize;
+        let mut total_moves = 0usize;
+        let mut total_blunders = 0usize;
+
+        for result in rx {
+            if !result.analyzed_moves.is_empty() {
+                db::insert_analyzed_moves(conn, &result.analyzed_moves).unwrap();
+            }
+            db::mark_game_analyzed(conn, &result.uuid).unwrap();
+
+            total_games += 1;
+            total_moves += result.user_move_count;
+            total_blunders += result.user_blunders;
+        }
+
+        eprintln!();
+
+        let elapsed = start.elapsed();
+        println!(
+            "Done! {} games, {} moves analyzed, {} blunders found in {:.0}s ({:.1} games/min)",
+            total_games,
+            total_moves,
+            total_blunders,
+            elapsed.as_secs_f64(),
+            total_games as f64 / elapsed.as_secs_f64() * 60.0,
+        );
+    });
+}
 
 pub fn analyze_game(
     engine: &mut Engine,
