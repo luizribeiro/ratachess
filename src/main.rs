@@ -154,6 +154,7 @@ fn cmd_report(kind: ReportKind) {
         ReportKind::Time(f) => report::print_time_blunders(&conn, f.time_class.as_deref()),
         ReportKind::Rating(f) => report::print_rating(&conn, f.time_class.as_deref()),
         ReportKind::Summary(f) => report::print_summary(&conn, f.time_class.as_deref()),
+        ReportKind::Tree(args) => report::print_tree(&conn, args),
     }
 }
 

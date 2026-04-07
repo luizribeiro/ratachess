@@ -32,6 +32,7 @@ ratachess tui                   # browse games interactively
 | `analyze` | Evaluate games with Stockfish (`--depth`, `--limit`, `--time-class`, `--workers`, `--force`) |
 | `report summary` | Overall stats |
 | `report openings` | Win/loss by opening |
+| `report tree` | Hierarchical openings tree split by color (`--sort`, `--min-games`, `--max-depth`, `--color`) |
 | `report blunders` | Worst moves grouped by phase |
 | `report time` | Time-management patterns |
 | `report rating` | Rating over time |

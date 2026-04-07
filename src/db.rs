@@ -480,6 +480,65 @@ pub struct OpeningRecord {
     pub win_rate: f64,
 }
 
+pub struct OpeningColorRecord {
+    pub user_color: Color,
+    pub opening_name: String,
+    pub wins: i32,
+    pub draws: i32,
+    pub losses: i32,
+}
+
+pub fn report_openings_by_color(
+    conn: &Connection,
+    time_class: Option<&str>,
+) -> rusqlite::Result<Vec<OpeningColorRecord>> {
+    let (sql, has_param) = if time_class.is_some() {
+        (
+            "SELECT user_color,
+                COALESCE(opening_name, 'Unknown'),
+                SUM(CASE WHEN user_result = 'win' THEN 1 ELSE 0 END),
+                SUM(CASE WHEN user_result = 'draw' THEN 1 ELSE 0 END),
+                SUM(CASE WHEN user_result = 'loss' THEN 1 ELSE 0 END)
+         FROM games WHERE time_class = ?1
+         GROUP BY user_color, opening_name ORDER BY COUNT(*) DESC",
+            true,
+        )
+    } else {
+        (
+            "SELECT user_color,
+                COALESCE(opening_name, 'Unknown'),
+                SUM(CASE WHEN user_result = 'win' THEN 1 ELSE 0 END),
+                SUM(CASE WHEN user_result = 'draw' THEN 1 ELSE 0 END),
+                SUM(CASE WHEN user_result = 'loss' THEN 1 ELSE 0 END)
+         FROM games
+         GROUP BY user_color, opening_name ORDER BY COUNT(*) DESC",
+            false,
+        )
+    };
+
+    let map_row = |row: &rusqlite::Row| {
+        let user_color = match row.get::<_, String>(0)?.as_str() {
+            "white" => Color::White,
+            _ => Color::Black,
+        };
+        Ok(OpeningColorRecord {
+            user_color,
+            opening_name: row.get(1)?,
+            wins: row.get(2)?,
+            draws: row.get(3)?,
+            losses: row.get(4)?,
+        })
+    };
+
+    let mut stmt = conn.prepare(sql)?;
+    let rows = if has_param {
+        stmt.query_map(params![time_class.unwrap()], map_row)?
+    } else {
+        stmt.query_map([], map_row)?
+    };
+    rows.collect()
+}
+
 pub fn report_openings(
     conn: &Connection,
     time_class: Option<&str>,
@@ -1542,5 +1601,78 @@ mod tests {
         let conn = test_db();
         let result = latest_game_time(&conn, Provider::Lichess).unwrap();
         assert_eq!(result, None);
+    }
+
+    #[test]
+    fn report_openings_by_color_empty_db() {
+        let conn = test_db();
+        let rows = report_openings_by_color(&conn, None).unwrap();
+        assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn report_openings_by_color_splits_by_color() {
+        let conn = test_db();
+        let mut w1 = sample_game("w1");
+        w1.user_color = Color::White;
+        w1.opening_name = Some("Sicilian Defense".to_string());
+        w1.eco_code = Some("B20".to_string());
+        w1.user_result = GameResult::Win;
+        upsert_game(&conn, &w1).unwrap();
+
+        let mut w2 = sample_game("w2");
+        w2.user_color = Color::White;
+        w2.opening_name = Some("Sicilian Defense".to_string());
+        w2.eco_code = Some("B20".to_string());
+        w2.user_result = GameResult::Loss;
+        upsert_game(&conn, &w2).unwrap();
+
+        let mut b1 = sample_game("b1");
+        b1.user_color = Color::Black;
+        b1.opening_name = Some("Sicilian Defense".to_string());
+        b1.eco_code = Some("B20".to_string());
+        b1.user_result = GameResult::Draw;
+        upsert_game(&conn, &b1).unwrap();
+
+        let rows = report_openings_by_color(&conn, None).unwrap();
+        assert_eq!(rows.len(), 2);
+
+        let white = rows
+            .iter()
+            .find(|r| r.user_color == Color::White)
+            .expect("white row");
+        assert_eq!(white.wins, 1);
+        assert_eq!(white.losses, 1);
+        assert_eq!(white.draws, 0);
+        assert_eq!(white.opening_name, "Sicilian Defense");
+
+        let black = rows
+            .iter()
+            .find(|r| r.user_color == Color::Black)
+            .expect("black row");
+        assert_eq!(black.wins, 0);
+        assert_eq!(black.draws, 1);
+        assert_eq!(black.losses, 0);
+    }
+
+    #[test]
+    fn report_openings_by_color_filters_by_time_class() {
+        let conn = test_db();
+        let mut blitz = sample_game("blitz-1");
+        blitz.time_class = TimeClass::Blitz;
+        upsert_game(&conn, &blitz).unwrap();
+
+        let mut rapid = sample_game("rapid-1");
+        rapid.time_class = TimeClass::Rapid;
+        upsert_game(&conn, &rapid).unwrap();
+
+        let blitz_rows = report_openings_by_color(&conn, Some("blitz")).unwrap();
+        assert_eq!(blitz_rows.len(), 1);
+        let total_games: i32 = blitz_rows.iter().map(|r| r.wins + r.draws + r.losses).sum();
+        assert_eq!(total_games, 1);
+
+        let all_rows = report_openings_by_color(&conn, None).unwrap();
+        let total_all: i32 = all_rows.iter().map(|r| r.wins + r.draws + r.losses).sum();
+        assert_eq!(total_all, 2);
     }
 }
