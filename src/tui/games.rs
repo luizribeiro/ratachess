@@ -12,25 +12,14 @@ use crate::models::{GameResult, TimeClass};
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let chunks = Layout::vertical([
         Constraint::Length(3),
-        Constraint::Length(3),
         Constraint::Min(5),
         Constraint::Length(1),
     ])
     .split(frame.area());
 
-    draw_header(frame, chunks[0]);
-    draw_filter_bar(frame, chunks[1], app);
-    draw_games_table(frame, chunks[2], app);
-    draw_footer(frame, chunks[3], app);
-}
-
-fn draw_header(frame: &mut Frame, area: Rect) {
-    let block = Block::default()
-        .borders(Borders::BOTTOM)
-        .title(" Chess Trainer ")
-        .title_alignment(ratatui::layout::Alignment::Center);
-    let text = Paragraph::new("").block(block);
-    frame.render_widget(text, area);
+    draw_filter_bar(frame, chunks[0], app);
+    draw_games_table(frame, chunks[1], app);
+    draw_footer(frame, chunks[2], app);
 }
 
 fn draw_filter_bar(frame: &mut Frame, area: Rect, app: &App) {
