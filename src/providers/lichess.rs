@@ -226,7 +226,7 @@ mod tests {
             id: "abc12345".to_string(),
             variant: Some("standard".to_string()),
             speed: "blitz".to_string(),
-            last_move_at: 1700000000_000,
+            last_move_at: 1_700_000_000_000,
             status: "mate".to_string(),
             players: Players {
                 white: Player {
