@@ -172,6 +172,116 @@ impl fmt::Display for ResultDetail {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AnalyzedFilter {
+    #[default]
+    All,
+    Analyzed,
+    Unanalyzed,
+}
+
+impl AnalyzedFilter {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Analyzed => "Only analyzed",
+            Self::Unanalyzed => "Only unanalyzed",
+        }
+    }
+
+    pub fn next(&self) -> Self {
+        match self {
+            Self::All => Self::Analyzed,
+            Self::Analyzed => Self::Unanalyzed,
+            Self::Unanalyzed => Self::All,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Filters {
+    pub time_classes: Vec<TimeClass>,
+    pub results: Vec<GameResult>,
+    pub colors: Vec<Color>,
+    pub analyzed: AnalyzedFilter,
+    pub date_from: Option<i64>,
+    pub date_to: Option<i64>,
+    pub user_rating_min: Option<i32>,
+    pub user_rating_max: Option<i32>,
+    pub opp_rating_min: Option<i32>,
+    pub opp_rating_max: Option<i32>,
+    pub opening_query: String,
+    pub result_details: Vec<ResultDetail>,
+    pub time_control_query: String,
+    pub min_blunders: Option<i32>,
+}
+
+impl Filters {
+    pub fn is_empty(&self) -> bool {
+        self.time_classes.is_empty()
+            && self.results.is_empty()
+            && self.colors.is_empty()
+            && self.analyzed == AnalyzedFilter::All
+            && self.date_from.is_none()
+            && self.date_to.is_none()
+            && self.user_rating_min.is_none()
+            && self.user_rating_max.is_none()
+            && self.opp_rating_min.is_none()
+            && self.opp_rating_max.is_none()
+            && self.opening_query.is_empty()
+            && self.result_details.is_empty()
+            && self.time_control_query.is_empty()
+            && self.min_blunders.is_none()
+    }
+
+    pub fn active_count(&self) -> usize {
+        let mut n = 0;
+        if !self.time_classes.is_empty() {
+            n += 1;
+        }
+        if !self.results.is_empty() {
+            n += 1;
+        }
+        if !self.colors.is_empty() {
+            n += 1;
+        }
+        if self.analyzed != AnalyzedFilter::All {
+            n += 1;
+        }
+        if self.date_from.is_some() {
+            n += 1;
+        }
+        if self.date_to.is_some() {
+            n += 1;
+        }
+        if self.user_rating_min.is_some() {
+            n += 1;
+        }
+        if self.user_rating_max.is_some() {
+            n += 1;
+        }
+        if self.opp_rating_min.is_some() {
+            n += 1;
+        }
+        if self.opp_rating_max.is_some() {
+            n += 1;
+        }
+        if !self.opening_query.is_empty() {
+            n += 1;
+        }
+        if !self.result_details.is_empty() {
+            n += 1;
+        }
+        if !self.time_control_query.is_empty() {
+            n += 1;
+        }
+        if self.min_blunders.is_some() {
+            n += 1;
+        }
+        n
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveClassification {
     Best,
@@ -477,6 +587,85 @@ mod tests {
             assert_eq!(ResultDetail::from_str_opt(rd.as_str()), Some(rd));
         }
         assert_eq!(ResultDetail::from_str_opt("unknown"), None);
+    }
+
+    #[test]
+    fn filters_default_is_empty() {
+        let f = Filters::default();
+        assert!(f.is_empty());
+        assert_eq!(f.analyzed, AnalyzedFilter::All);
+        assert_eq!(f.active_count(), 0);
+    }
+
+    #[test]
+    fn filters_is_empty_detects_each_dimension() {
+        let f = Filters {
+            time_classes: vec![TimeClass::Blitz],
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+        assert_eq!(f.active_count(), 1);
+
+        let f = Filters {
+            results: vec![GameResult::Win],
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            colors: vec![Color::White],
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            analyzed: AnalyzedFilter::Analyzed,
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            date_from: Some(0),
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            user_rating_min: Some(1500),
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            opening_query: "sicilian".to_string(),
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            result_details: vec![ResultDetail::Checkmate],
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            time_control_query: "300".to_string(),
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+
+        let f = Filters {
+            min_blunders: Some(2),
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+    }
+
+    #[test]
+    fn analyzed_filter_cycles() {
+        assert_eq!(AnalyzedFilter::All.next(), AnalyzedFilter::Analyzed);
+        assert_eq!(AnalyzedFilter::Analyzed.next(), AnalyzedFilter::Unanalyzed);
+        assert_eq!(AnalyzedFilter::Unanalyzed.next(), AnalyzedFilter::All);
     }
 
     #[test]

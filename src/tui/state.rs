@@ -5,8 +5,9 @@ use ratatui_image::picker::Picker;
 use ratatui_image::protocol::StatefulProtocol;
 use rusqlite::Connection;
 
+use super::filter_panel::FilterPanelState;
 use crate::db;
-use crate::models::{AnalyzedMove, Game, GameResult, ParsedMove, TimeClass};
+use crate::models::{AnalyzedMove, Filters, Game, ParsedMove};
 use crate::{opening, pgn};
 
 #[derive(PartialEq, Eq)]
@@ -19,6 +20,7 @@ pub struct App {
     pub screen: Screen,
     pub games_state: GamesListState,
     pub review_state: Option<GameReviewState>,
+    pub filter_panel: Option<FilterPanelState>,
     pub conn: Connection,
     pub should_quit: bool,
     pub should_sync: bool,
@@ -29,9 +31,7 @@ pub struct App {
 pub struct GamesListState {
     pub games: Vec<Game>,
     pub table_state: TableState,
-    pub filter_time_class: Option<TimeClass>,
-    pub filter_result: Option<GameResult>,
-    pub filter_analyzed_only: bool,
+    pub filters: Filters,
     pub total_count: i32,
     pub analyzed_count: i32,
 }
@@ -67,7 +67,8 @@ pub struct SquareImage {
 impl App {
     pub fn new(conn: Connection, picker: Picker) -> io::Result<Self> {
         let stats = db::get_stats(&conn).map_err(io::Error::other)?;
-        let games = db::get_all_games(&conn, None, None).map_err(io::Error::other)?;
+        let filters = Filters::default();
+        let games = db::get_games_with_filters(&conn, &filters).map_err(io::Error::other)?;
 
         let mut table_state = TableState::default();
         if !games.is_empty() {
@@ -79,13 +80,12 @@ impl App {
             games_state: GamesListState {
                 games,
                 table_state,
-                filter_time_class: None,
-                filter_result: None,
-                filter_analyzed_only: false,
+                filters,
                 total_count: stats.total_games,
                 analyzed_count: stats.analyzed_games,
             },
             review_state: None,
+            filter_panel: None,
             conn,
             should_quit: false,
             should_sync: false,
@@ -103,20 +103,8 @@ impl App {
     }
 
     pub fn apply_filters(&mut self) {
-        let tc = self
-            .games_state
-            .filter_time_class
-            .as_ref()
-            .map(|t| t.as_str());
-        let result = self.games_state.filter_result.as_ref().map(|r| r.as_str());
-
-        let games = db::get_all_games_filtered(
-            &self.conn,
-            tc,
-            result,
-            self.games_state.filter_analyzed_only,
-        )
-        .unwrap_or_default();
+        let games =
+            db::get_games_with_filters(&self.conn, &self.games_state.filters).unwrap_or_default();
 
         self.games_state.games = games;
         if self.games_state.games.is_empty() {

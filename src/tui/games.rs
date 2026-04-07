@@ -3,77 +3,27 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Cell, Paragraph, Row, Table},
+    widgets::{Cell, Paragraph, Row, Table},
 };
 
+use super::filter_panel;
 use super::state::App;
-use crate::models::{GameResult, TimeClass};
+use crate::models::GameResult;
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
-    let chunks = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(5),
-        Constraint::Length(1),
-    ])
-    .split(frame.area());
-
-    draw_filter_bar(frame, chunks[0], app);
-    draw_games_table(frame, chunks[1], app);
-    draw_footer(frame, chunks[2], app);
-}
-
-fn draw_filter_bar(frame: &mut Frame, area: Rect, app: &App) {
-    let tc = app.games_state.filter_time_class;
-    let result = app.games_state.filter_result;
-    let analyzed = app.games_state.filter_analyzed_only;
-
-    let mut spans = vec![Span::raw(" Filters: ")];
-
-    for (label, value) in [
-        ("all", None),
-        ("bullet", Some(TimeClass::Bullet)),
-        ("blitz", Some(TimeClass::Blitz)),
-        ("rapid", Some(TimeClass::Rapid)),
-        ("daily", Some(TimeClass::Daily)),
-    ] {
-        let active = tc == value;
-        let style = if active {
-            Style::default().fg(Color::Black).bg(Color::White)
-        } else {
-            Style::default().fg(Color::DarkGray)
-        };
-        spans.push(Span::styled(format!(" {label} "), style));
-    }
-
-    spans.push(Span::raw(" │ "));
-
-    for (label, value) in [
-        ("W", Some(GameResult::Win)),
-        ("L", Some(GameResult::Loss)),
-        ("D", Some(GameResult::Draw)),
-    ] {
-        let active = result == Some(value.unwrap());
-        let style = if active {
-            Style::default().fg(Color::Black).bg(Color::White)
-        } else {
-            Style::default().fg(Color::DarkGray)
-        };
-        spans.push(Span::styled(format!(" {label} "), style));
-    }
-
-    spans.push(Span::raw(" │ "));
-
-    let analyzed_style = if analyzed {
-        Style::default().fg(Color::Black).bg(Color::White)
+    if app.filter_panel.is_some() {
+        let columns =
+            Layout::horizontal([Constraint::Length(42), Constraint::Min(10)]).split(frame.area());
+        filter_panel::draw(frame, columns[0], app);
+        let right = Layout::vertical([Constraint::Min(5), Constraint::Length(1)]).split(columns[1]);
+        draw_games_table(frame, right[0], app);
+        draw_footer(frame, right[1], app);
     } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    spans.push(Span::styled(" analyzed ", analyzed_style));
-
-    let block = Block::default().borders(Borders::BOTTOM);
-    let line = Line::from(spans);
-    let paragraph = Paragraph::new(line).block(block);
-    frame.render_widget(paragraph, area);
+        let chunks =
+            Layout::vertical([Constraint::Min(5), Constraint::Length(1)]).split(frame.area());
+        draw_games_table(frame, chunks[0], app);
+        draw_footer(frame, chunks[1], app);
+    }
 }
 
 fn draw_games_table(frame: &mut Frame, area: Rect, app: &mut App) {
@@ -157,11 +107,18 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
     let total = app.games_state.total_count;
     let analyzed = app.games_state.analyzed_count;
     let shown = app.games_state.games.len();
+    let filters = &app.games_state.filters;
 
-    let line = Line::from(vec![
-        Span::raw(format!(
-            " {shown} games shown ({total} total, {analyzed} analyzed) "
-        )),
+    let mut spans = vec![Span::raw(format!(
+        " {shown} games shown ({total} total, {analyzed} analyzed) "
+    ))];
+    if !filters.is_empty() {
+        spans.push(Span::styled(
+            format!("│ Filters: {} active ", filters.active_count()),
+            Style::default().fg(Color::Yellow),
+        ));
+    }
+    spans.extend([
         Span::raw("│ "),
         Span::styled("↑↓", Style::default().fg(Color::Cyan)),
         Span::raw(" navigate "),
@@ -169,14 +126,14 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::raw(" top/bottom "),
         Span::styled("Enter", Style::default().fg(Color::Cyan)),
         Span::raw(" review "),
-        Span::styled("1-4", Style::default().fg(Color::Cyan)),
-        Span::raw(" filter TC "),
+        Span::styled("/", Style::default().fg(Color::Cyan)),
+        Span::raw(" filters "),
         Span::styled("%", Style::default().fg(Color::Cyan)),
         Span::raw(" sync "),
         Span::styled("q", Style::default().fg(Color::Cyan)),
         Span::raw(" quit"),
     ]);
-    frame.render_widget(Paragraph::new(line), area);
+    frame.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 fn format_date(unix_ts: i64) -> String {
