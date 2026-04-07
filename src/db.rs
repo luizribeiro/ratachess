@@ -945,7 +945,7 @@ mod tests {
         Game {
             uuid: uuid.to_string(),
             pgn: "1. e4 e5 *".to_string(),
-            url: "https://chess.com/game/123".to_string(),
+            url: format!("{}game/123", Provider::Chesscom.url_prefix()),
             end_time: 1700000000,
             time_class: TimeClass::Blitz,
             time_control: "300".to_string(),
