@@ -129,6 +129,8 @@ fn run_sync_suspended(terminal: &mut DefaultTerminal, app: &mut App) -> io::Resu
         Err(e) => println!("Error loading config: {e}"),
     }
 
+    maybe_offer_analyze(&app.conn);
+
     println!("\nPress Enter to return to TUI...");
     let mut buf = String::new();
     let _ = std::io::stdin().read_line(&mut buf);
@@ -136,6 +138,50 @@ fn run_sync_suspended(terminal: &mut DefaultTerminal, app: &mut App) -> io::Resu
     *terminal = ratatui::init();
     app.refresh();
     Ok(())
+}
+
+fn maybe_offer_analyze(conn: &rusqlite::Connection) {
+    let stats = match crate::db::get_stats(conn) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let unanalyzed = stats.total_games - stats.analyzed_games;
+    if unanalyzed <= 0 {
+        return;
+    }
+
+    if !prompt_yes_no(&format!(
+        "\nAnalyze {unanalyzed} unanalyzed game(s)? [y/N]: "
+    )) {
+        return;
+    }
+
+    let stockfish_path = match std::env::var("STOCKFISH_PATH") {
+        Ok(p) => p,
+        Err(_) => {
+            println!("STOCKFISH_PATH not set, cannot analyze.");
+            return;
+        }
+    };
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    crate::analysis::run_analyze(conn, &stockfish_path, 12, None, None, workers, false);
+}
+
+fn prompt_yes_no(prompt: &str) -> bool {
+    use std::io::Write;
+    print!("{prompt}");
+    let _ = std::io::stdout().flush();
+    let mut buf = String::new();
+    if std::io::stdin().read_line(&mut buf).is_err() {
+        return false;
+    }
+    parse_yes_no(&buf)
+}
+
+fn parse_yes_no(input: &str) -> bool {
+    matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 fn draw(frame: &mut Frame, app: &mut App) {
@@ -375,6 +421,25 @@ mod tests {
         assert!(!app.should_sync);
         handle_games_list_input(&mut app, KeyCode::Char('%'));
         assert!(app.should_sync);
+    }
+
+    #[test]
+    fn parse_yes_no_accepts_y_variants() {
+        assert!(parse_yes_no("y"));
+        assert!(parse_yes_no("Y"));
+        assert!(parse_yes_no("yes"));
+        assert!(parse_yes_no("YES"));
+        assert!(parse_yes_no(" y \n"));
+    }
+
+    #[test]
+    fn parse_yes_no_rejects_other_input() {
+        assert!(!parse_yes_no(""));
+        assert!(!parse_yes_no("\n"));
+        assert!(!parse_yes_no("n"));
+        assert!(!parse_yes_no("no"));
+        assert!(!parse_yes_no("yep"));
+        assert!(!parse_yes_no("maybe"));
     }
 
     #[test]
