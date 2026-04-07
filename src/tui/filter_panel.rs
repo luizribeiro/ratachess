@@ -8,7 +8,7 @@ use ratatui::{
 };
 
 use super::state::App;
-use crate::models::{Color, Filters, GameResult, ResultDetail, TimeClass};
+use crate::models::{AnalyzedFilter, Color, Filters, GameResult, ResultDetail, TimeClass};
 
 pub const ROW_COUNT: usize = 14;
 
@@ -246,6 +246,26 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(footer), layout[1]);
 }
 
+fn row_is_empty(row: usize, filters: &Filters) -> bool {
+    match row {
+        0 => filters.time_classes.is_empty(),
+        1 => filters.results.is_empty(),
+        2 => filters.result_details.is_empty(),
+        3 => filters.colors.is_empty(),
+        4 => filters.analyzed == AnalyzedFilter::All,
+        5 => filters.date_from.is_none(),
+        6 => filters.date_to.is_none(),
+        7 => filters.user_rating_min.is_none(),
+        8 => filters.user_rating_max.is_none(),
+        9 => filters.opp_rating_min.is_none(),
+        10 => filters.opp_rating_max.is_none(),
+        11 => filters.opening_query.is_empty(),
+        12 => filters.time_control_query.is_empty(),
+        13 => filters.min_blunders.is_none(),
+        _ => true,
+    }
+}
+
 fn push_row_lines(
     lines: &mut Vec<Line<'static>>,
     row: usize,
@@ -254,14 +274,25 @@ fn push_row_lines(
     width: u16,
 ) {
     let focused = panel.focused_row == row;
+    let empty = row_is_empty(row, filters);
     let prefix = if focused { "▶ " } else { "  " };
     let label_style = if focused {
         Style::default()
             .fg(TuiColor::White)
             .add_modifier(Modifier::BOLD)
+    } else if empty {
+        Style::default().fg(TuiColor::DarkGray)
     } else {
         Style::default().fg(TuiColor::Gray)
     };
+
+    if empty && !focused {
+        lines.push(Line::from(vec![
+            Span::raw(prefix),
+            Span::styled(row_label(row), label_style),
+        ]));
+        return;
+    }
 
     match row_kind(row) {
         RowKind::MultiSelect => {
@@ -606,7 +637,6 @@ fn mutate_string(buf: &mut String, key: KeyCode, kind: RowKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::AnalyzedFilter;
 
     #[test]
     fn parse_date_valid() {
@@ -672,6 +702,89 @@ mod tests {
         for d in RESULT_DETAILS {
             let label = result_detail_label(d);
             assert!(label.len() >= 7, "label '{label}' is too short");
+        }
+    }
+
+    #[test]
+    fn row_is_empty_for_default_filters() {
+        let filters = Filters::default();
+        for row in 0..row_count() {
+            assert!(row_is_empty(row, &filters), "row {row} should be empty");
+        }
+    }
+
+    #[test]
+    fn row_is_empty_detects_each_dimension() {
+        let cases: Vec<(usize, Filters)> = vec![
+            (
+                0,
+                Filters {
+                    time_classes: vec![TimeClass::Blitz],
+                    ..Default::default()
+                },
+            ),
+            (
+                1,
+                Filters {
+                    results: vec![GameResult::Win],
+                    ..Default::default()
+                },
+            ),
+            (
+                2,
+                Filters {
+                    result_details: vec![ResultDetail::Checkmate],
+                    ..Default::default()
+                },
+            ),
+            (
+                3,
+                Filters {
+                    colors: vec![Color::White],
+                    ..Default::default()
+                },
+            ),
+            (
+                4,
+                Filters {
+                    analyzed: AnalyzedFilter::Analyzed,
+                    ..Default::default()
+                },
+            ),
+            (
+                5,
+                Filters {
+                    date_from: Some(0),
+                    ..Default::default()
+                },
+            ),
+            (
+                7,
+                Filters {
+                    user_rating_min: Some(1500),
+                    ..Default::default()
+                },
+            ),
+            (
+                11,
+                Filters {
+                    opening_query: "sicilian".to_string(),
+                    ..Default::default()
+                },
+            ),
+            (
+                13,
+                Filters {
+                    min_blunders: Some(1),
+                    ..Default::default()
+                },
+            ),
+        ];
+        for (row, filters) in cases {
+            assert!(
+                !row_is_empty(row, &filters),
+                "row {row} should not be empty"
+            );
         }
     }
 
