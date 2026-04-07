@@ -404,6 +404,14 @@ pub fn get_games_with_filters(conn: &Connection, filters: &Filters) -> rusqlite:
         params_vec.push(Box::new(min));
     }
 
+    if !filters.providers.is_empty() {
+        let clauses: Vec<&str> = (0..filters.providers.len()).map(|_| "url LIKE ?").collect();
+        conditions.push(format!("({})", clauses.join(" OR ")));
+        for p in &filters.providers {
+            params_vec.push(Box::new(format!("{}%", p.url_prefix())));
+        }
+    }
+
     let where_clause = if conditions.is_empty() {
         String::new()
     } else {
@@ -1069,7 +1077,7 @@ mod tests {
         assert_eq!(blitz_only[0].uuid, "blitz-1");
     }
 
-    use crate::models::{AnalyzedFilter, Filters};
+    use crate::models::{AnalyzedFilter, Filters, Provider};
 
     #[test]
     fn filters_no_constraints_returns_all_sorted_desc() {
@@ -1356,6 +1364,40 @@ mod tests {
         f.min_blunders = Some(3);
         let games = get_games_with_filters(&conn, &f).unwrap();
         assert!(games.is_empty());
+    }
+
+    #[test]
+    fn filters_providers_match_url_prefix() {
+        let conn = test_db();
+        let mut cc = sample_game("cc-1");
+        cc.url = "https://www.chess.com/game/live/abc".to_string();
+        upsert_game(&conn, &cc).unwrap();
+        let mut li = sample_game("li-1");
+        li.url = "https://lichess.org/xyz".to_string();
+        upsert_game(&conn, &li).unwrap();
+
+        let f = Filters {
+            providers: vec![Provider::Lichess],
+            ..Default::default()
+        };
+        let games = get_games_with_filters(&conn, &f).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].uuid, "li-1");
+
+        let f = Filters {
+            providers: vec![Provider::Chesscom],
+            ..Default::default()
+        };
+        let games = get_games_with_filters(&conn, &f).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].uuid, "cc-1");
+
+        let f = Filters {
+            providers: vec![Provider::Chesscom, Provider::Lichess],
+            ..Default::default()
+        };
+        let games = get_games_with_filters(&conn, &f).unwrap();
+        assert_eq!(games.len(), 2);
     }
 
     #[test]

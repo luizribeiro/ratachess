@@ -8,9 +8,11 @@ use ratatui::{
 };
 
 use super::state::App;
-use crate::models::{AnalyzedFilter, Color, Filters, GameResult, ResultDetail, TimeClass};
+use crate::models::{
+    AnalyzedFilter, Color, Filters, GameResult, Provider, ResultDetail, TimeClass,
+};
 
-pub const ROW_COUNT: usize = 14;
+pub const ROW_COUNT: usize = 15;
 
 const TIME_CLASSES: [TimeClass; 4] = [
     TimeClass::Bullet,
@@ -32,6 +34,7 @@ const RESULT_DETAILS: [ResultDetail; 10] = [
     ResultDetail::FiftyMoveRule,
     ResultDetail::TimeoutVsInsufficient,
 ];
+const PROVIDERS: [Provider; 2] = [Provider::Chesscom, Provider::Lichess];
 
 #[derive(Default, Debug, Clone)]
 pub struct FilterPanelState {
@@ -94,7 +97,7 @@ pub enum RowKind {
 
 pub fn row_kind(idx: usize) -> RowKind {
     match idx {
-        0..=3 => RowKind::MultiSelect,
+        0..=3 | 14 => RowKind::MultiSelect,
         4 => RowKind::Cycle,
         5 | 6 => RowKind::Date,
         7..=10 | 13 => RowKind::Numeric,
@@ -123,6 +126,7 @@ fn row_label(idx: usize) -> &'static str {
         11 => "Opening",
         12 => "Time control",
         13 => "Min blunders",
+        14 => "Website",
         _ => "?",
     }
 }
@@ -172,6 +176,7 @@ fn multi_chip_count(row: usize) -> usize {
         1 => RESULTS.len(),
         2 => RESULT_DETAILS.len(),
         3 => COLORS.len(),
+        14 => PROVIDERS.len(),
         _ => 0,
     }
 }
@@ -262,6 +267,7 @@ fn row_is_empty(row: usize, filters: &Filters) -> bool {
         11 => filters.opening_query.is_empty(),
         12 => filters.time_control_query.is_empty(),
         13 => filters.min_blunders.is_none(),
+        14 => filters.providers.is_empty(),
         _ => true,
     }
 }
@@ -401,6 +407,10 @@ fn chip_at(row: usize, idx: usize, filters: &Filters) -> (&'static str, bool) {
         3 => {
             let c = COLORS[idx];
             (color_label(c), filters.colors.contains(&c))
+        }
+        14 => {
+            let p = PROVIDERS[idx];
+            (p.label(), filters.providers.contains(&p))
         }
         _ => ("", false),
     }
@@ -561,6 +571,7 @@ fn toggle_multi(filters: &mut Filters, row: usize, idx: usize) {
         1 => toggle_in_vec(&mut filters.results, RESULTS[idx]),
         2 => toggle_in_vec(&mut filters.result_details, RESULT_DETAILS[idx]),
         3 => toggle_in_vec(&mut filters.colors, COLORS[idx]),
+        14 => toggle_in_vec(&mut filters.providers, PROVIDERS[idx]),
         _ => {}
     }
 }
@@ -669,8 +680,8 @@ mod tests {
     }
 
     #[test]
-    fn row_count_is_fourteen() {
-        assert_eq!(row_count(), 14);
+    fn row_count_is_fifteen() {
+        assert_eq!(row_count(), 15);
     }
 
     #[test]
@@ -687,6 +698,7 @@ mod tests {
         assert_eq!(row_kind(11), RowKind::Text); // Opening
         assert_eq!(row_kind(12), RowKind::Text); // Time control
         assert_eq!(row_kind(13), RowKind::Numeric); // Min blunders
+        assert_eq!(row_kind(14), RowKind::MultiSelect); // Website
     }
 
     #[test]
@@ -776,6 +788,13 @@ mod tests {
                 13,
                 Filters {
                     min_blunders: Some(1),
+                    ..Default::default()
+                },
+            ),
+            (
+                14,
+                Filters {
+                    providers: vec![Provider::Lichess],
                     ..Default::default()
                 },
             ),
@@ -1079,6 +1098,27 @@ mod tests {
         assert_eq!(panel.opp_rating_max_buf, "2000");
         assert_eq!(panel.min_blunders_buf, "3");
         assert_eq!(panel.date_to_buf, "");
+    }
+
+    #[test]
+    fn website_row_toggles_providers() {
+        let mut filters = Filters::default();
+        toggle_multi(&mut filters, 14, 0);
+        assert_eq!(filters.providers, vec![Provider::Chesscom]);
+        toggle_multi(&mut filters, 14, 1);
+        assert_eq!(
+            filters.providers,
+            vec![Provider::Chesscom, Provider::Lichess]
+        );
+        toggle_multi(&mut filters, 14, 0);
+        assert_eq!(filters.providers, vec![Provider::Lichess]);
+    }
+
+    #[test]
+    fn website_row_chip_labels_are_brand_names() {
+        let filters = Filters::default();
+        assert_eq!(chip_at(14, 0, &filters).0, "Chess.com");
+        assert_eq!(chip_at(14, 1, &filters).0, "Lichess");
     }
 
     #[test]

@@ -172,6 +172,28 @@ impl fmt::Display for ResultDetail {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Chesscom,
+    Lichess,
+}
+
+impl Provider {
+    pub fn url_prefix(&self) -> &'static str {
+        match self {
+            Self::Chesscom => "https://www.chess.com/",
+            Self::Lichess => "https://lichess.org/",
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Chesscom => "Chess.com",
+            Self::Lichess => "Lichess",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AnalyzedFilter {
     #[default]
@@ -214,6 +236,7 @@ pub struct Filters {
     pub result_details: Vec<ResultDetail>,
     pub time_control_query: String,
     pub min_blunders: Option<i32>,
+    pub providers: Vec<Provider>,
 }
 
 impl Filters {
@@ -232,6 +255,7 @@ impl Filters {
             && self.result_details.is_empty()
             && self.time_control_query.is_empty()
             && self.min_blunders.is_none()
+            && self.providers.is_empty()
     }
 
     pub fn active_count(&self) -> usize {
@@ -276,6 +300,9 @@ impl Filters {
             n += 1;
         }
         if self.min_blunders.is_some() {
+            n += 1;
+        }
+        if !self.providers.is_empty() {
             n += 1;
         }
         n
@@ -659,6 +686,24 @@ mod tests {
             ..Default::default()
         };
         assert!(!f.is_empty());
+
+        let f = Filters {
+            providers: vec![Provider::Lichess],
+            ..Default::default()
+        };
+        assert!(!f.is_empty());
+    }
+
+    #[test]
+    fn provider_url_prefix_matches_known_hosts() {
+        assert_eq!(Provider::Chesscom.url_prefix(), "https://www.chess.com/");
+        assert_eq!(Provider::Lichess.url_prefix(), "https://lichess.org/");
+    }
+
+    #[test]
+    fn provider_label_returns_brand_name() {
+        assert_eq!(Provider::Chesscom.label(), "Chess.com");
+        assert_eq!(Provider::Lichess.label(), "Lichess");
     }
 
     #[test]
