@@ -21,6 +21,7 @@ pub struct App {
     pub review_state: Option<GameReviewState>,
     pub conn: Connection,
     pub should_quit: bool,
+    pub should_sync: bool,
     pub pending_g: bool,
     pub picker: Picker,
 }
@@ -87,9 +88,18 @@ impl App {
             review_state: None,
             conn,
             should_quit: false,
+            should_sync: false,
             pending_g: false,
             picker,
         })
+    }
+
+    pub fn refresh(&mut self) {
+        if let Ok(stats) = db::get_stats(&self.conn) {
+            self.games_state.total_count = stats.total_games;
+            self.games_state.analyzed_count = stats.analyzed_games;
+        }
+        self.apply_filters();
     }
 
     pub fn apply_filters(&mut self) {

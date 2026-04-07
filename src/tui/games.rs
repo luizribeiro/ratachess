@@ -171,6 +171,8 @@ fn draw_footer(frame: &mut Frame, area: Rect, app: &App) {
         Span::raw(" review "),
         Span::styled("1-4", Style::default().fg(Color::Cyan)),
         Span::raw(" filter TC "),
+        Span::styled("%", Style::default().fg(Color::Cyan)),
+        Span::raw(" sync "),
         Span::styled("q", Style::default().fg(Color::Cyan)),
         Span::raw(" quit"),
     ]);

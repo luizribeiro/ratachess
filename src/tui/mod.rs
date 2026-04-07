@@ -94,10 +94,48 @@ fn event_loop(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
             state.tick += 1;
         }
 
+        if app.should_sync {
+            app.should_sync = false;
+            run_sync_suspended(terminal, app)?;
+        }
+
         if app.should_quit {
             return Ok(());
         }
     }
+}
+
+fn run_sync_suspended(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
+    ratatui::restore();
+
+    println!("\n--- Syncing games ---\n");
+    match crate::config::load() {
+        Ok(cfg) => {
+            if cfg.chesscom_username.is_none() && cfg.lichess_username.is_none() {
+                println!("Error: no usernames configured. Run `ratachess init` first.");
+            } else {
+                if let Some(u) = &cfg.chesscom_username
+                    && let Err(e) = crate::providers::chesscom::fetch_games(u, &app.conn)
+                {
+                    println!("Chess.com fetch failed: {e}");
+                }
+                if let Some(u) = &cfg.lichess_username
+                    && let Err(e) = crate::providers::lichess::fetch_games(u, &app.conn)
+                {
+                    println!("Lichess fetch failed: {e}");
+                }
+            }
+        }
+        Err(e) => println!("Error loading config: {e}"),
+    }
+
+    println!("\nPress Enter to return to TUI...");
+    let mut buf = String::new();
+    let _ = std::io::stdin().read_line(&mut buf);
+
+    *terminal = ratatui::init();
+    app.refresh();
+    Ok(())
 }
 
 fn draw(frame: &mut Frame, app: &mut App) {
@@ -200,6 +238,10 @@ fn handle_games_list_input(app: &mut App, key: KeyCode) {
             app.games_state.filter_result = None;
             app.games_state.filter_analyzed_only = false;
             app.apply_filters();
+        }
+
+        KeyCode::Char('%') => {
+            app.should_sync = true;
         }
 
         _ => {}
@@ -325,6 +367,14 @@ mod tests {
 
         handle_games_list_input(&mut app, KeyCode::Char('G'));
         assert_eq!(app.games_state.table_state.selected(), Some(2));
+    }
+
+    #[test]
+    fn games_list_percent_sets_should_sync() {
+        let mut app = test_app();
+        assert!(!app.should_sync);
+        handle_games_list_input(&mut app, KeyCode::Char('%'));
+        assert!(app.should_sync);
     }
 
     #[test]
