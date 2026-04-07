@@ -76,14 +76,21 @@ fn prompt_line(label: &str, current: Option<&str>) -> Option<String> {
 }
 
 fn cmd_init() {
-    let existing = config::load().ok().unwrap_or_default();
+    let mut cfg = config::load().ok().unwrap_or_default();
 
-    let chesscom = prompt_line("Chess.com username", existing.chesscom_username.as_deref());
-    let lichess = prompt_line("Lichess username", existing.lichess_username.as_deref());
-    let cfg = config::Config {
-        chesscom_username: chesscom,
-        lichess_username: lichess,
-    };
+    for &provider in providers::Provider::ALL {
+        let label = format!("{} username", provider.label());
+        let current = cfg.usernames.get(&provider).map(String::as_str);
+        match prompt_line(&label, current) {
+            Some(value) => {
+                cfg.usernames.insert(provider, value);
+            }
+            None => {
+                cfg.usernames.remove(&provider);
+            }
+        }
+    }
+
     config::save(&cfg).expect("failed to save config");
     println!("Config saved to {}", config::config_path().display());
 }
@@ -94,7 +101,7 @@ fn cmd_sync() {
         std::process::exit(1);
     });
 
-    if cfg.chesscom_username.is_none() && cfg.lichess_username.is_none() {
+    if cfg.usernames.is_empty() {
         eprintln!("Error: no usernames configured. Run `rts init` first.");
         std::process::exit(1);
     }
@@ -102,15 +109,12 @@ fn cmd_sync() {
     let conn = open_db();
     let mut total = 0;
 
-    if let Some(u) = &cfg.chesscom_username {
-        total += providers::Provider::Chesscom
-            .fetch_games(u, &conn)
-            .expect("chess.com fetch failed");
-    }
-    if let Some(u) = &cfg.lichess_username {
-        total += providers::Provider::Lichess
-            .fetch_games(u, &conn)
-            .expect("lichess fetch failed");
+    for &provider in providers::Provider::ALL {
+        if let Some(username) = cfg.usernames.get(&provider) {
+            total += provider
+                .fetch_games(username, &conn)
+                .unwrap_or_else(|e| panic!("{} fetch failed: {e}", provider.label()));
+        }
     }
 
     println!("\nDone! {total} games stored.");

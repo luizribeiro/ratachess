@@ -118,18 +118,15 @@ fn run_sync_suspended(terminal: &mut DefaultTerminal, app: &mut App) -> io::Resu
     println!("\n--- Syncing games ---\n");
     match crate::config::load() {
         Ok(cfg) => {
-            if cfg.chesscom_username.is_none() && cfg.lichess_username.is_none() {
+            if cfg.usernames.is_empty() {
                 println!("Error: no usernames configured. Run `ratachess init` first.");
             } else {
-                if let Some(u) = &cfg.chesscom_username
-                    && let Err(e) = crate::providers::Provider::Chesscom.fetch_games(u, &app.conn)
-                {
-                    println!("Chess.com fetch failed: {e}");
-                }
-                if let Some(u) = &cfg.lichess_username
-                    && let Err(e) = crate::providers::Provider::Lichess.fetch_games(u, &app.conn)
-                {
-                    println!("Lichess fetch failed: {e}");
+                for &provider in crate::providers::Provider::ALL {
+                    if let Some(username) = cfg.usernames.get(&provider)
+                        && let Err(e) = provider.fetch_games(username, &app.conn)
+                    {
+                        println!("{} fetch failed: {e}", provider.label());
+                    }
                 }
             }
         }

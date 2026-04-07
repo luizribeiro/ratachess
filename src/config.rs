@@ -1,10 +1,13 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use crate::providers::Provider;
 
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct Config {
-    pub chesscom_username: Option<String>,
-    pub lichess_username: Option<String>,
+    #[serde(default)]
+    pub usernames: BTreeMap<Provider, String>,
 }
 
 pub fn config_dir() -> PathBuf {
@@ -65,15 +68,23 @@ mod tests {
         let dir = std::env::temp_dir().join("ratachess_test_round_trip");
         let _ = std::fs::remove_dir_all(&dir);
 
-        let config = Config {
-            chesscom_username: Some("alice".into()),
-            lichess_username: Some("bob".into()),
-        };
+        let mut config = Config::default();
+        config.usernames.insert(Provider::Chesscom, "alice".into());
+        config.usernames.insert(Provider::Lichess, "bob".into());
         save_to(&config, &dir).unwrap();
 
         let loaded = load_from(&dir.join("config.toml")).unwrap();
-        assert_eq!(loaded.chesscom_username.as_deref(), Some("alice"));
-        assert_eq!(loaded.lichess_username.as_deref(), Some("bob"));
+        assert_eq!(
+            loaded
+                .usernames
+                .get(&Provider::Chesscom)
+                .map(String::as_str),
+            Some("alice")
+        );
+        assert_eq!(
+            loaded.usernames.get(&Provider::Lichess).map(String::as_str),
+            Some("bob")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
