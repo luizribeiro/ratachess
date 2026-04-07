@@ -40,7 +40,7 @@ fn migrate_legacy_db() {
 fn main() {
     let cli = Cli::parse();
 
-    match cli.command {
+    match cli.command.unwrap_or(Command::Tui) {
         Command::Init => cmd_init(),
         Command::Sync => cmd_sync(),
         Command::Analyze {
